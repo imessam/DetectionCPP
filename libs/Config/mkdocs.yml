@@ -1,0 +1,21 @@
+site_name: Config Library Documentation
+theme:
+  name: material
+  palette:
+    - scheme: default
+      primary: teal
+      accent: teal
+    - scheme: slate
+      primary: teal
+      accent: teal
+  features:
+    - navigation.tabs
+    - navigation.sections
+
+nav:
+  - Home: index.md
+  - C++ API: cpp-api.md
+  - Python API: python-api.md
+
+plugins:
+  - search
