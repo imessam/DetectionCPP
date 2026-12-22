@@ -1,0 +1,37 @@
+name: CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libopencv-dev libyaml-cpp-dev libgtest-dev
+
+      - name: Download ONNX Runtime
+        run: |
+          mkdir -p third_party
+          curl -L -f -o /tmp/ort.tgz \
+            https://github.com/microsoft/onnxruntime/releases/download/v1.21.0/onnxruntime-linux-x64-1.21.0.tgz
+          tar -xzf /tmp/ort.tgz -C third_party
+          rm /tmp/ort.tgz
+
+      - name: Configure and build (Release)
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DENABLE_TESTS=ON -DENABLE_EXAMPLES=ON \
+            -DONNXRUNTIME_ROOT_DIR=$PWD/third_party/onnxruntime-linux-x64-1.21.0
+          cmake --build build -j$(nproc)
+
+      - name: Run tests
+        run: |
+          ctest --test-dir build --output-on-failure

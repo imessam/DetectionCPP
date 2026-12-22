@@ -1,11 +1,14 @@
-cmake_minimum_required(VERSION 3.15...4.1)
+cmake_minimum_required(VERSION 3.15...3.31)
 
 project(ConfigUtils VERSION 1.0
-                  DESCRIPTION "Config Utils"
-                  LANGUAGES CXX)
+                    DESCRIPTION "Config Utils"
+                    LANGUAGES CXX)
 
-find_package(GTest REQUIRED)
 find_package(yaml-cpp REQUIRED)
 
 add_subdirectory(src)
-add_subdirectory(tests)
+
+if(ENABLE_TESTS)
+    find_package(GTest REQUIRED)
+    add_subdirectory(tests)
+endif()
