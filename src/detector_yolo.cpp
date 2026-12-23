@@ -1,4 +1,4 @@
-#include "detection_cpp/yolo_detector.hpp"
+#include "detection_cpp/detector_yolo.hpp"
 #include "detection_cpp/utils.hpp"
 #include <algorithm>
 #include <cctype>
@@ -57,12 +57,12 @@ auto yoloOutputFormatFromString(std::string_view fmt) -> YoloOutputFormat {
                               "'. Expected 'auto', 'nms', or 'end2end'.");
 }
 
-YoloDetector::YoloDetector(const DetectionConfig &config)
+DetectorYolo::DetectorYolo(const DetectionConfig &config)
     : BaseOnnxDetector(config, "yolo"),
       output_format_(yoloOutputFormatFromString(
           config.extraParam("output_format", "auto"))) {}
 
-void YoloDetector::preprocess(const cv::Mat &image, cv::Mat &input_tensor,
+void DetectorYolo::preprocess(const cv::Mat &image, cv::Mat &input_tensor,
                               PreprocessContext &ctx) const {
   const int target_h = inputHeight() > 0 ? inputHeight() : kDefaultYoloSize;
   const int target_w = inputWidth() > 0 ? inputWidth() : kDefaultYoloSize;
@@ -113,7 +113,7 @@ void YoloDetector::preprocess(const cv::Mat &image, cv::Mat &input_tensor,
   }
 }
 
-void YoloDetector::postprocess(
+void DetectorYolo::postprocess(
     const std::vector<cv::Mat> &outputs, const PreprocessContext &ctx,
     const InferenceParams &params,
     std::vector<detectiondata::Detection> &detections) const {

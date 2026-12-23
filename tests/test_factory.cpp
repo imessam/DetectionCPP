@@ -1,5 +1,6 @@
 #include "detection_cpp/detector_factory.hpp"
 #include <algorithm>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <gtest/gtest.h>
@@ -86,6 +87,74 @@ TEST(FactoryTest, UnknownBackendAndMissingYamlThrow) {
   EXPECT_THROW((void)DetectorFactory::createFromYaml(bad.string()),
                std::invalid_argument);
   std::filesystem::remove(bad);
+}
+
+TEST(FactoryTest, EnvBackendCaseInsensitive) {
+  struct EnvGuard {
+    std::string key;
+    bool had_prev{false};
+    std::string prev_val;
+    explicit EnvGuard(std::string k) : key(std::move(k)) {
+      if (const char *old = std::getenv(key.c_str())) { // NOLINT
+        had_prev = true;
+        prev_val = old;
+      }
+    }
+    void set(const char *val) const { setenv(key.c_str(), val, 1); } // NOLINT
+    ~EnvGuard() {
+      if (had_prev) {
+        setenv(key.c_str(), prev_val.c_str(), 1); // NOLINT
+      } else {
+        unsetenv(key.c_str()); // NOLINT
+      }
+    }
+  };
+
+  EnvGuard guard("DET_BACKEND");
+
+  // Create temp YAML configs for CI environments where real weights are absent.
+  const auto dir = std::filesystem::temp_directory_path() / "detcpp_ci_env";
+  std::filesystem::create_directories(dir);
+  {
+    std::ofstream ofs(dir / "config_yolo.yaml");
+    ofs << "backend: yolo\nmodel_path: dummy_yolo.onnx\n";
+  }
+  {
+    std::ofstream ofs(dir / "config_rfdetr.yaml");
+    ofs << "backend: rfdetr\nmodel_path: dummy_rfdetr.onnx\n";
+  }
+
+  // Test YOLO and RfDetr using real models when staged, otherwise verify
+  // case-insensitive selection error comes from ONNX load (not unknown backend).
+#ifdef SOURCE_ROOT_DETECTION
+  const std::filesystem::path root(DETCPP_XSTR(SOURCE_ROOT_DETECTION));
+#else
+  const std::filesystem::path root(".");
+#endif
+  const bool have_real =
+      std::filesystem::exists(root / "models" / "onnx" / "yolo11n.onnx") &&
+      std::filesystem::exists(root / "models" / "onnx" / "rf-detr-nano.onnx");
+
+  if (have_real) {
+    guard.set("YOLO");
+    auto yolo = DetectorFactory::createFromEnv();
+    ASSERT_NE(yolo, nullptr);
+    EXPECT_EQ(yolo->backendName(), "yolo");
+
+    guard.set("RfDetr");
+    auto rfdetr = DetectorFactory::createFromEnv();
+    ASSERT_NE(rfdetr, nullptr);
+    EXPECT_EQ(rfdetr->backendName(), "rfdetr");
+  } else {
+    guard.set("YOLO");
+    EXPECT_THROW((void)DetectorFactory::createFromEnv(dir.string()),
+                 std::runtime_error);
+    guard.set("RfDetr");
+    EXPECT_THROW((void)DetectorFactory::createFromEnv(dir.string()),
+                 std::runtime_error);
+  }
+
+  std::filesystem::remove_all(dir);
 }
 
 } // namespace detection_cpp

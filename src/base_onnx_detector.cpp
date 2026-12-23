@@ -2,19 +2,45 @@
 #include "detection_cpp/logger.hpp"
 #include "detection_cpp/utils.hpp"
 #include <chrono>
+#include <filesystem>
 #include <stdexcept>
 
 namespace detection_cpp {
+
+namespace {
+
+auto resolveProjectPath(const std::string &path) -> std::string {
+  if (path.empty()) {
+    return path;
+  }
+  const std::filesystem::path p(path);
+  if (p.is_absolute() || std::filesystem::exists(p)) {
+    return path;
+  }
+#ifdef SOURCE_ROOT_DETECTION
+  const std::filesystem::path candidate =
+      std::filesystem::path(DETCPP_XSTR(SOURCE_ROOT_DETECTION)) / p;
+  if (std::filesystem::exists(candidate)) {
+    return candidate.string();
+  }
+#endif
+  return path;
+}
+
+} // namespace
 
 BaseOnnxDetector::BaseOnnxDetector(const DetectionConfig &config,
                                    std::string backend_name)
     : backend_name_(std::move(backend_name)) {
   config.validate();
 
+  const std::string model_path = resolveProjectPath(config.modelPath());
+  const std::string labels_path = resolveProjectPath(config.labelsPath());
+  const std::string trt_cache_path = config.trtCachePath();
+
   logger::info(backend_name_) << "Initializing detector backend...";
   session_ = std::make_unique<OnnxRuntimeSession>(
-      config.modelPath(), config.device(), config.provider(),
-      config.trtCachePath());
+      model_path, config.device(), config.provider(), trt_cache_path);
 
   const auto input_shape = session_->getInputShape();
   if (input_shape.size() != 4) {
@@ -29,7 +55,6 @@ BaseOnnxDetector::BaseOnnxDetector(const DetectionConfig &config,
 
   default_params_ = config.inferenceParams();
 
-  const std::string labels_path = config.labelsPath();
   if (!labels_path.empty()) {
     class_names_ = loadClassNames(labels_path);
     logger::info(backend_name_) << "Loaded " << class_names_.size()

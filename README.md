@@ -11,8 +11,8 @@ flowchart TD
     Factory --> IDetector["IDetector"]
     IDetector --> Base["BaseOnnxDetector (Template Method)"]
     Base --> ORT["Shared OnnxRuntimeSession (FP32 / FP16 / TRT)"]
-    Base --> Yolo["YoloDetector (letterbox + NMS / END2END)"]
-    Base --> Rfdetr["RfdetrDetector (ImageNet + sigmoid + Mask)"]
+    Base --> Yolo["DetectorYolo (letterbox + NMS / END2END)"]
+    Base --> Rfdetr["DetectorRfdetr (ImageNet + sigmoid + Mask)"]
     Yolo --> Out["detectiondata::Detection (libs/DetectionData)"]
     Rfdetr --> Out
 ```

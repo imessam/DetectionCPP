@@ -81,7 +81,7 @@ This plan tracks the staged modernization and unification of three repositories:
   - `logger.hpp`, `types.hpp`, `detection_config.hpp` (+ forwarding `include/detection_config.h`)
   - Single shared `OnnxRuntimeSession`
   - Pure virtual `IDetector` and Template Method `BaseOnnxDetector` (only `preprocess` & `postprocess` differ per subclass)
-  - Concrete `YoloDetector` and `RfdetrDetector`
+  - Concrete `DetectorYolo` (`detector_yolo.{hpp,cpp}`) and `DetectorRfdetr` (`detector_rfdetr.{hpp,cpp}`)
   - Registration-based `DetectorFactory` (`create`, `createFromYaml`, `createFromEnv`, `registerBackend`)
   - Shared `utils.{hpp,cpp}` (letterbox, float un-letterbox, NMS, box conversions, drawing with masks/labels/FPS, `saveDetections`)
 - [x] Add examples (`image_inference`, `video_inference`), comprehensive GTests (`config_utils_test`, `test_config`, `test_factory`, `test_detectors`, `test_utils`, multi-threaded `predict()`), `.github/workflows/ci.yml`, and `README.md`

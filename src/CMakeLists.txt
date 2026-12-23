@@ -4,8 +4,8 @@ set(DETCPP_SOURCES
   ${CMAKE_CURRENT_LIST_DIR}/utils.cpp
   ${CMAKE_CURRENT_LIST_DIR}/onnx_runtime.cpp
   ${CMAKE_CURRENT_LIST_DIR}/base_onnx_detector.cpp
-  ${CMAKE_CURRENT_LIST_DIR}/yolo_detector.cpp
-  ${CMAKE_CURRENT_LIST_DIR}/rfdetr_detector.cpp
+  ${CMAKE_CURRENT_LIST_DIR}/detector_yolo.cpp
+  ${CMAKE_CURRENT_LIST_DIR}/detector_rfdetr.cpp
   ${CMAKE_CURRENT_LIST_DIR}/detector_factory.cpp
 )
 

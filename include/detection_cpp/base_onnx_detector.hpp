@@ -12,7 +12,7 @@ namespace detection_cpp {
 /**
  * @brief Template Method base class encapsulating shared ONNX Runtime lifecycle.
  *
- * Subclasses (e.g. YoloDetector, RfdetrDetector) only implement preprocess()
+ * Subclasses (e.g. DetectorYolo, DetectorRfdetr) only implement preprocess()
  * and postprocess().
  */
 class BaseOnnxDetector : public IDetector {

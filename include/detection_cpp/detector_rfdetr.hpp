@@ -1,19 +1,13 @@
 #pragma once
 
 #include "detection_cpp/base_onnx_detector.hpp"
-#include <cstdint>
-#include <string_view>
+#include <array>
 
 namespace detection_cpp {
 
-enum class YoloOutputFormat : std::uint8_t { AUTO, NMS, END2END };
-
-[[nodiscard]] auto yoloOutputFormatFromString(std::string_view fmt)
-    -> YoloOutputFormat;
-
-class YoloDetector final : public BaseOnnxDetector {
+class DetectorRfdetr final : public BaseOnnxDetector {
 public:
-  explicit YoloDetector(const DetectionConfig &config);
+  explicit DetectorRfdetr(const DetectionConfig &config);
 
 private:
   void preprocess(const cv::Mat &image, cv::Mat &input_tensor,
@@ -24,7 +18,8 @@ private:
                    std::vector<detectiondata::Detection> &detections)
       const override;
 
-  YoloOutputFormat output_format_{YoloOutputFormat::AUTO};
+  static constexpr std::array<float, 3> MEANS = {0.485F, 0.456F, 0.406F};
+  static constexpr std::array<float, 3> STDS = {0.229F, 0.224F, 0.225F};
 };
 
 } // namespace detection_cpp

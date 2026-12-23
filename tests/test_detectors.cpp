@@ -314,4 +314,91 @@ TEST(DetectorsTest, Rfdetr200QueryAndFp16SegThroughEnvFactory) {
   std::filesystem::remove(seg_path);
 }
 
+TEST(DetectorsTest, RealModelsViaEnvBackend) {
+  struct EnvGuard {
+    std::string key;
+    bool had_prev{false};
+    std::string prev_val;
+    explicit EnvGuard(std::string k) : key(std::move(k)) {
+      if (const char *old = std::getenv(key.c_str())) { // NOLINT
+        had_prev = true;
+        prev_val = old;
+      }
+    }
+    void set(const char *val) const {
+      setenv(key.c_str(), val, 1); // NOLINT
+    }
+    ~EnvGuard() {
+      if (had_prev) {
+        setenv(key.c_str(), prev_val.c_str(), 1); // NOLINT
+      } else {
+        unsetenv(key.c_str()); // NOLINT
+      }
+    }
+  };
+
+#ifdef SOURCE_ROOT_DETECTION
+  const std::filesystem::path root(DETCPP_XSTR(SOURCE_ROOT_DETECTION));
+#else
+  const std::filesystem::path root(".");
+#endif
+  const auto yolo_model = root / "models" / "onnx" / "yolo11n.onnx";
+  const auto rfdetr_model = root / "models" / "onnx" / "rf-detr-nano.onnx";
+  const auto image_path = root / "assets" / "drone_street.jpg";
+
+  if (!std::filesystem::exists(yolo_model) ||
+      !std::filesystem::exists(rfdetr_model) ||
+      !std::filesystem::exists(image_path)) {
+    GTEST_SKIP() << "Real ONNX models or drone_street.jpg not staged locally.";
+  }
+
+  cv::Mat img = cv::imread(image_path.string());
+  ASSERT_FALSE(img.empty());
+
+  EnvGuard guard("DET_BACKEND");
+
+  // 1. DET_BACKEND=yolo
+  guard.set("yolo");
+  auto yolo = DetectorFactory::createFromEnv();
+  ASSERT_NE(yolo, nullptr);
+  EXPECT_EQ(yolo->backendName(), "yolo");
+  std::vector<detectiondata::Detection> yolo_dets;
+  Timings yolo_timings;
+  yolo->predict(img, yolo_dets, yolo_timings);
+  ASSERT_GT(yolo_dets.size(), 0U);
+  for (const auto &d : yolo_dets) {
+    EXPECT_GT(d.conf, 0.0F);
+    EXPECT_LE(d.conf, 1.0F);
+    EXPECT_GE(d.class_id, 0);
+    EXPECT_LT(d.class_id, 80);
+    EXPECT_GT(d.box.width, 0);
+    EXPECT_GT(d.box.height, 0);
+    EXPECT_GE(d.normalized_box.x_left, 0.0F);
+    EXPECT_LE(d.normalized_box.x_left, 1.0F);
+    EXPECT_GE(d.normalized_box.y_top, 0.0F);
+    EXPECT_LE(d.normalized_box.y_top, 1.0F);
+  }
+
+  // 2. DET_BACKEND=rfdetr
+  guard.set("rfdetr");
+  auto rfdetr = DetectorFactory::createFromEnv();
+  ASSERT_NE(rfdetr, nullptr);
+  EXPECT_EQ(rfdetr->backendName(), "rfdetr");
+  std::vector<detectiondata::Detection> rf_dets;
+  Timings rf_timings;
+  rfdetr->predict(img, rf_dets, rf_timings);
+  ASSERT_GT(rf_dets.size(), 0U);
+  for (const auto &d : rf_dets) {
+    EXPECT_GT(d.conf, 0.0F);
+    EXPECT_LE(d.conf, 1.0F);
+    EXPECT_GE(d.class_id, 0);
+    EXPECT_GT(d.box.width, 0);
+    EXPECT_GT(d.box.height, 0);
+    EXPECT_GE(d.normalized_box.x_left, 0.0F);
+    EXPECT_LE(d.normalized_box.x_left, 1.0F);
+    EXPECT_GE(d.normalized_box.y_top, 0.0F);
+    EXPECT_LE(d.normalized_box.y_top, 1.0F);
+  }
+}
+
 } // namespace detection_cpp

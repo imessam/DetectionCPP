@@ -1,9 +1,14 @@
+#include "config_loader.h"
 #include "detection_cpp/detector_factory.hpp"
 #include "detection_cpp/utils.hpp"
+#include <algorithm>
+#include <cctype>
+#include <filesystem>
 #include <iomanip>
 #include <iostream>
 #include <opencv2/opencv.hpp>
 #include <string>
+#include <yaml-cpp/yaml.h>
 
 namespace {
 
@@ -16,7 +21,7 @@ void printUsage(const char *program_name) {
       << "Configuration (pick one):\n"
       << "  --config PATH       Path to YAML config file\n"
       << "  --backend NAME      Backend ('yolo' or 'rfdetr'); uses DET_BACKEND "
-         "env + config dir if omitted\n\n"
+         "env + configs/ if omitted\n\n"
       << "Optional overrides:\n"
       << "  --model PATH        Override model_path\n"
       << "  --labels PATH       Override labels_path\n"
@@ -27,6 +32,26 @@ void printUsage(const char *program_name) {
       << "  --max_boxes INT     Override max_number_boxes\n"
       << "  --output PATH       Output image path (default: output/output.jpg)\n"
       << "  --help              Show this help message\n";
+}
+
+auto toLower(std::string s) -> std::string {
+  std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
+    return static_cast<char>(std::tolower(c));
+  });
+  return s;
+}
+
+void ensureBackendInConfig(detection_cpp::DetectionConfig &cfg,
+                           const std::string &backend_name) {
+  if (!cfg.str_to_enum.contains(backend_name)) {
+    int next_id = 0;
+    for (const auto &[_, id] : cfg.str_to_enum) {
+      next_id = std::max(next_id, id + 1);
+    }
+    cfg.str_to_enum[backend_name] = next_id;
+    cfg.enum_to_str[next_id] = backend_name;
+  }
+  cfg.setBackend(backend_name);
 }
 
 } // namespace
@@ -40,6 +65,7 @@ int main(int argc, char **argv) {
   std::string provider;
   std::string image_path;
   std::string output_path = "output/output.jpg";
+  bool has_labels = false;
   bool has_threshold = false;
   bool has_iou = false;
   bool has_max_boxes = false;
@@ -56,11 +82,12 @@ int main(int argc, char **argv) {
       } else if (arg == "--config" && i + 1 < argc) {
         config_path = argv[++i];
       } else if (arg == "--backend" && i + 1 < argc) {
-        backend = argv[++i];
+        backend = toLower(argv[++i]);
       } else if (arg == "--model" && i + 1 < argc) {
         model_path = argv[++i];
       } else if (arg == "--labels" && i + 1 < argc) {
         labels_path = argv[++i];
+        has_labels = true;
       } else if (arg == "--device" && i + 1 < argc) {
         device = argv[++i];
       } else if (arg == "--provider" && i + 1 < argc) {
@@ -91,42 +118,56 @@ int main(int argc, char **argv) {
       return 1;
     }
 
-    std::unique_ptr<detection_cpp::IDetector> detector;
+    detection_cpp::DetectionConfig cfg;
     if (!config_path.empty()) {
-      detector = detection_cpp::DetectorFactory::createFromYaml(config_path);
-    } else if (!backend.empty() || !model_path.empty()) {
-      detection_cpp::DetectionConfig cfg;
-      if (!backend.empty()) {
-        cfg.setBackend(backend);
+      if (!std::filesystem::exists(config_path)) {
+        throw std::runtime_error("YAML config file not found: " + config_path);
       }
-      if (!model_path.empty()) {
-        cfg.params[detection_cpp::DetectionConfig::KEY_MODEL_PATH] = model_path;
+      YAML::Node root = YAML::LoadFile(config_path);
+      std::string yaml_backend;
+      if (root["backend"] && root["backend"].IsScalar()) {
+        yaml_backend = toLower(root["backend"].as<std::string>());
+      } else {
+        yaml_backend =
+            toLower(ConfigLoader::extractBackendFromFileName(config_path));
       }
-      if (!labels_path.empty()) {
-        cfg.params[detection_cpp::DetectionConfig::KEY_LABELS_PATH] = labels_path;
-      }
-      if (!device.empty()) {
-        cfg.params[detection_cpp::DetectionConfig::KEY_DEVICE] = device;
-      }
-      if (!provider.empty()) {
-        cfg.params[detection_cpp::DetectionConfig::KEY_PROVIDER] = provider;
-      }
-      if (has_threshold) {
-        cfg.params[detection_cpp::DetectionConfig::KEY_CONF_THRESHOLD] =
-            std::to_string(threshold);
-      }
-      if (has_iou) {
-        cfg.params[detection_cpp::DetectionConfig::KEY_IOU_THRESHOLD] =
-            std::to_string(iou);
-      }
-      if (has_max_boxes) {
-        cfg.params[detection_cpp::DetectionConfig::KEY_MAX_BOXES] =
-            std::to_string(max_boxes);
-      }
-      detector = detection_cpp::DetectorFactory::create(cfg);
+      ensureBackendInConfig(cfg, yaml_backend);
+      ConfigLoader::loadFromYamlFile(cfg, config_path);
+      cfg.setBackend(yaml_backend);
+    } else if (!backend.empty()) {
+      ensureBackendInConfig(cfg, backend);
+      ConfigLoader::load(cfg, cfg.str_to_enum.at(backend));
     } else {
-      detector = detection_cpp::DetectorFactory::createFromEnv();
+      ConfigLoader::load(cfg);
     }
+
+    // Apply CLI overrides on top of YAML/env config
+    if (!model_path.empty()) {
+      cfg.params[detection_cpp::DetectionConfig::KEY_MODEL_PATH] = model_path;
+    }
+    if (has_labels) {
+      cfg.params[detection_cpp::DetectionConfig::KEY_LABELS_PATH] = labels_path;
+    }
+    if (!device.empty()) {
+      cfg.params[detection_cpp::DetectionConfig::KEY_DEVICE] = device;
+    }
+    if (!provider.empty()) {
+      cfg.params[detection_cpp::DetectionConfig::KEY_PROVIDER] = provider;
+    }
+    if (has_threshold) {
+      cfg.params[detection_cpp::DetectionConfig::KEY_CONF_THRESHOLD] =
+          std::to_string(threshold);
+    }
+    if (has_iou) {
+      cfg.params[detection_cpp::DetectionConfig::KEY_IOU_THRESHOLD] =
+          std::to_string(iou);
+    }
+    if (has_max_boxes) {
+      cfg.params[detection_cpp::DetectionConfig::KEY_MAX_BOXES] =
+          std::to_string(max_boxes);
+    }
+
+    auto detector = detection_cpp::DetectorFactory::create(cfg);
 
     cv::Mat image = cv::imread(image_path);
     if (image.empty()) {
@@ -135,16 +176,6 @@ int main(int argc, char **argv) {
     }
 
     auto params = detector->defaultParams();
-    if (has_threshold) {
-      params.conf_threshold = threshold;
-    }
-    if (has_iou) {
-      params.iou_threshold = iou;
-    }
-    if (has_max_boxes) {
-      params.max_number_boxes = max_boxes;
-    }
-
     std::vector<detectiondata::Detection> detections;
     detection_cpp::Timings timings;
     detector->predict(image, detections, timings, params);
@@ -160,8 +191,21 @@ int main(int argc, char **argv) {
               << (proc > 0.0F ? 1000.0F / proc : 0.0F) << " FPS)\n";
     std::cout << "Detections:     " << detections.size() << "\n";
 
-    detection_cpp::saveDetections(image, detections, output_path,
-                                  detector->classNames());
+    const auto &names = detector->classNames();
+    const size_t show_count = std::min<size_t>(detections.size(), 10);
+    for (size_t i = 0; i < show_count; ++i) {
+      const auto &d = detections[i];
+      const std::string label =
+          (d.class_id >= 0 && static_cast<size_t>(d.class_id) < names.size())
+              ? names[static_cast<size_t>(d.class_id)]
+              : ("class_" + std::to_string(d.class_id));
+      std::cout << "  [" << i << "] " << label << " (id=" << d.class_id
+                << ", conf=" << d.conf << ") box=[" << d.box.x_left << ", "
+                << d.box.y_top << ", " << d.box.width << ", " << d.box.height
+                << "]\n";
+    }
+
+    detection_cpp::saveDetections(image, detections, output_path, names);
     std::cout << "Saved annotated image to: " << output_path << '\n';
     return 0;
   } catch (const std::exception &e) {

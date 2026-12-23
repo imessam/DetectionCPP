@@ -1,7 +1,7 @@
 #include "detection_cpp/detector_factory.hpp"
 #include "config_loader.h"
-#include "detection_cpp/rfdetr_detector.hpp"
-#include "detection_cpp/yolo_detector.hpp"
+#include "detection_cpp/detector_rfdetr.hpp"
+#include "detection_cpp/detector_yolo.hpp"
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
@@ -30,10 +30,10 @@ auto registry() -> std::map<std::string, DetectorFactory::CreatorFn> & {
   static std::map<std::string, DetectorFactory::CreatorFn> map = [] {
     std::map<std::string, DetectorFactory::CreatorFn> init;
     init.emplace("yolo", [](const DetectionConfig &cfg) -> std::unique_ptr<IDetector> {
-      return std::make_unique<YoloDetector>(cfg);
+      return std::make_unique<DetectorYolo>(cfg);
     });
     init.emplace("rfdetr", [](const DetectionConfig &cfg) -> std::unique_ptr<IDetector> {
-      return std::make_unique<RfdetrDetector>(cfg);
+      return std::make_unique<DetectorRfdetr>(cfg);
     });
     return init;
   }();

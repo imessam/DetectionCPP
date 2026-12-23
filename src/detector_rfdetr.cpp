@@ -1,4 +1,4 @@
-#include "detection_cpp/rfdetr_detector.hpp"
+#include "detection_cpp/detector_rfdetr.hpp"
 #include "detection_cv.hpp"
 #include <algorithm>
 #include <cctype>
@@ -18,7 +18,7 @@ auto toLowerCopy(std::string s) -> std::string {
 
 } // namespace
 
-RfdetrDetector::RfdetrDetector(const DetectionConfig &config)
+DetectorRfdetr::DetectorRfdetr(const DetectionConfig &config)
     : BaseOnnxDetector(config, "rfdetr") {
   if (inputHeight() <= 0 || inputWidth() <= 0) {
     throw std::runtime_error(
@@ -26,7 +26,7 @@ RfdetrDetector::RfdetrDetector(const DetectionConfig &config)
   }
 }
 
-void RfdetrDetector::preprocess(const cv::Mat &image, cv::Mat &input_tensor,
+void DetectorRfdetr::preprocess(const cv::Mat &image, cv::Mat &input_tensor,
                                 PreprocessContext &ctx) const {
   const int channels = inputChannels();
   const int height = inputHeight();
@@ -97,7 +97,7 @@ void RfdetrDetector::preprocess(const cv::Mat &image, cv::Mat &input_tensor,
   }
 }
 
-void RfdetrDetector::postprocess(
+void DetectorRfdetr::postprocess(
     const std::vector<cv::Mat> &outputs, const PreprocessContext &ctx,
     const InferenceParams &params,
     std::vector<detectiondata::Detection> &detections) const {
