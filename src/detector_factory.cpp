@@ -27,7 +27,8 @@ auto registryMutex() -> std::mutex & {
 }
 
 auto registry() -> std::map<std::string, DetectorFactory::CreatorFn> & {
-  static std::map<std::string, DetectorFactory::CreatorFn> map = [] {
+  static std::map<std::string, DetectorFactory::CreatorFn> map =
+      []() -> std::map<std::string, DetectorFactory::CreatorFn> {
     std::map<std::string, DetectorFactory::CreatorFn> init;
     init.emplace("yolo", [](const DetectionConfig &cfg) -> std::unique_ptr<IDetector> {
       return std::make_unique<DetectorYolo>(cfg);
@@ -44,8 +45,8 @@ void ensureBackendRegisteredInConfig(DetectionConfig &config,
                                      const std::string &backend_name) {
   if (!config.str_to_enum.contains(backend_name)) {
     int next_id = 0;
-    for (const auto &[_, id] : config.str_to_enum) {
-      next_id = std::max(next_id, id + 1);
+    for (const auto &entry : config.str_to_enum) {
+      next_id = std::max(next_id, entry.second + 1);
     }
     config.str_to_enum[backend_name] = next_id;
     config.enum_to_str[next_id] = backend_name;
@@ -70,8 +71,8 @@ auto DetectorFactory::registeredBackends() -> std::vector<std::string> {
   const std::scoped_lock lock(registryMutex());
   std::vector<std::string> names;
   names.reserve(registry().size());
-  for (const auto &[name, _] : registry()) {
-    names.push_back(name);
+  for (const auto &entry : registry()) {
+    names.push_back(entry.first);
   }
   return names;
 }
