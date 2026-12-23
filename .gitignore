@@ -8,13 +8,17 @@ models/trt_engines/*
 !models/onnx/.gitkeep
 !models/trt_engines/.gitkeep
 
-# Outputs
+# Outputs & benchmark artifacts
 output/*
 !output/.gitkeep
 *.mp4
+*.json
+benchmarks/results/*.json
+!benchmarks/results/results.md
 
-# Build artifacts
+# Build & docs artifacts
 build/
+site/
 libs/onnx/
 .cache/
 .vscode/

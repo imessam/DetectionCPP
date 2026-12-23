@@ -11,6 +11,7 @@ endif()
 
 option(ENABLE_TESTS "Enable C++ tests" OFF)
 option(ENABLE_EXAMPLES "Enable C++ examples" ON)
+option(ENABLE_BENCHMARKS "Enable C++ benchmarks" ON)
 
 include(CTest)
 include(CMakePackageConfigHelpers)
@@ -22,6 +23,10 @@ add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/src)
 
 if(ENABLE_EXAMPLES)
   add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/examples)
+endif()
+
+if(ENABLE_BENCHMARKS)
+  add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/benchmarks)
 endif()
 
 if(ENABLE_TESTS)

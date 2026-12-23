@@ -1,6 +1,16 @@
 # DetectionCPP
 
-Unified **C++20** object detection library merging **YOLO** (YOLOv8/11/12 NMS and YOLOv10/26 NMS-free) and **RF-DETR** (detection & instance segmentation) behind a shared `OnnxRuntimeSession`, Template Method `BaseOnnxDetector`, registration-based `DetectorFactory`, and YAML/`DET_BACKEND` configuration via `libs/Config`.
+[![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](https://en.cppreference.com/w/cpp/20)
+[![ONNX Runtime](https://img.shields.io/badge/ONNX%20Runtime-1.17%2B-005CED.svg)](https://onnxruntime.ai/)
+[![License](https://img.shields.io/badge/license-Apache--2.0-green.svg)](LICENSE)
+
+Unified **C++20** object detection library merging **YOLO** (YOLOv8/11/12 NMS and YOLOv10/26 NMS-free) and **RF-DETR** (detection & instance segmentation) behind a shared `OnnxRuntimeSession`, Template Method `BaseOnnxDetector`, registration-based `DetectorFactory`, YAML configuration (`libs/Config`), and `DET_BACKEND=yolo|rfdetr` environment selection.
+
+| YOLO11n (`DET_BACKEND=yolo`) | RF-DETR Nano (`DET_BACKEND=rfdetr`) |
+| :---: | :---: |
+| ![YOLO Demo](assets/demo_yolo.jpg) | ![RF-DETR Demo](assets/demo_rfdetr.jpg) |
+
+---
 
 ## Architecture
 
@@ -11,11 +21,36 @@ flowchart TD
     Factory --> IDetector["IDetector"]
     IDetector --> Base["BaseOnnxDetector (Template Method)"]
     Base --> ORT["Shared OnnxRuntimeSession (FP32 / FP16 / TRT)"]
-    Base --> Yolo["DetectorYolo (letterbox + NMS / END2END)"]
-    Base --> Rfdetr["DetectorRfdetr (ImageNet + sigmoid + Mask)"]
+    Base --> Yolo["DetectorYolo (detector_yolo.{hpp,cpp})"]
+    Base --> Rfdetr["DetectorRfdetr (detector_rfdetr.{hpp,cpp})"]
     Yolo --> Out["detectiondata::Detection (libs/DetectionData)"]
     Rfdetr --> Out
 ```
+
+---
+
+## Quick Start
+
+```bash
+# Build with tests, examples, and benchmarks
+cmake -B build -DCMAKE_BUILD_TYPE=Release \
+  -DENABLE_TESTS=ON -DENABLE_EXAMPLES=ON -DENABLE_BENCHMARKS=ON \
+  -DONNXRUNTIME_ROOT_DIR=/path/to/onnxruntime
+cmake --build build -j$(nproc)
+ctest --test-dir build --output-on-failure
+
+# Run both backends via DET_BACKEND=yolo|rfdetr
+bash demos/run_demo.sh -d cpu -o /path/to/onnxruntime
+```
+
+Switch backends directly from the environment variable:
+
+```bash
+DET_BACKEND=yolo ./build/examples/detection_image_inference --image assets/drone_street.jpg --device cpu --output output/yolo.jpg
+DET_BACKEND=rfdetr ./build/examples/detection_image_inference --image assets/drone_street.jpg --device cpu --output output/rfdetr.jpg
+```
+
+---
 
 ## YAML Configuration
 
@@ -46,7 +81,9 @@ max_number_boxes: 300
 trt_cache_path: models/trt_engines
 ```
 
-## Usage
+---
+
+## Library Usage & Custom Backends
 
 ```cpp
 #include "detection_cpp/detector_factory.hpp"
@@ -71,25 +108,64 @@ detection_cpp::DetectorFactory::registerBackend("my_model", [](const auto &cfg) 
 });
 ```
 
-## Build & Test
+---
+
+## CMake Options
+
+| Option | Default | Description |
+| :--- | :--- | :--- |
+| `ENABLE_TESTS` | `OFF` | Build GTest suite (`test_config`, `test_utils`, `test_factory`, `test_detectors`) |
+| `ENABLE_EXAMPLES` | `ON` | Build `detection_image_inference`, `detection_video_inference`, and `detection_demo` |
+| `ENABLE_BENCHMARKS` | `ON` | Build `detection_benchmark` |
+| `USE_EXTERNAL_LOGGER` | `ON` | Use installed `imessam/Logger` if present, else header-only fallback |
+| `FETCH_EXTERNAL_LOGGER` | `OFF` | Fetch `imessam/Logger` via `FetchContent` when not installed |
+| `ENABLE_CLANG_TIDY` | `OFF` | Opt-in `clang-tidy` checks (never runs `--fix`) |
+| `ONNXRUNTIME_ROOT_DIR` | auto | Path to ONNX Runtime SDK |
+
+---
+
+## Demos & Benchmarks
+
+### Demos
 
 ```bash
-cmake -B build -DCMAKE_BUILD_TYPE=Release -DENABLE_TESTS=ON -DENABLE_EXAMPLES=ON \
-  -DONNXRUNTIME_ROOT_DIR=/path/to/onnxruntime
-cmake --build build -j$(nproc)
-ctest --test-dir build --output-on-failure
+bash demos/run_demo.sh -d cpu -o /path/to/onnxruntime
+# Or single binary running both backends:
+./build/examples/detection_demo --both --device cpu --image assets/drone_street.jpg
 ```
 
-Optional flags:
-- `-DUSE_EXTERNAL_LOGGER=ON` (default): uses installed `imessam/Logger` if present, else built-in thread-safe fallback.
-- `-DFETCH_EXTERNAL_LOGGER=ON`: fetches `imessam/Logger` via `FetchContent` if not installed.
-- `-DENABLE_CLANG_TIDY=ON`: opt-in `clang-tidy` checks (never runs `--fix`).
-
-## CLI Examples
+### Benchmarks
 
 ```bash
-./build/examples/detection_image_inference \
-  --config configs/config_yolo.yaml \
-  --image assets/drone_street.jpg \
-  --output output/yolo.jpg
+bash benchmarks/run_benchmarks.sh -d cpu -n 5 -c 0 -s 0 -o /path/to/onnxruntime
 ```
+
+### Verified CPU Results
+
+Measured on **Intel(R) Xeon(R) CPU @ 2.00GHz** (4 cores / 4 threads, 15.6 GB RAM, ONNX Runtime SDK v1.21.0, 5 iterations over 4 images; see [`benchmarks/results/results.md`](benchmarks/results/results.md)):
+
+| Backend | Model | Device | Provider | Preprocess (ms) | ORT Run (ms) | Postprocess (ms) | Total (ms) | FPS |
+| :--- | :--- | :--- | :--- | ---: | ---: | ---: | ---: | ---: |
+| `rfdetr` | `rf-detr-nano` | CPU | `CPUExecutionProvider` | **1.34** | 163.57 | 0.09 | 166.03 | 6.02 |
+| `rfdetr` | `rf-detr-small` | CPU | `CPUExecutionProvider` | 1.80 | 290.64 | **0.09** | 292.43 | 3.42 |
+| `yolo` | `yolo11n` | CPU | `CPUExecutionProvider` | 1.69 | **65.49** | 2.41 | **69.51** | **14.39** |
+
+---
+
+## Documentation
+
+Build the MkDocs Material site locally:
+
+```bash
+pip install "mkdocs==1.6.1" "mkdocs-material>=9.5.0"
+mkdocs serve        # live preview
+mkdocs build --strict
+```
+
+See [`changes.md`](changes.md) for detailed release notes and [`PLAN.md`](PLAN.md) for the multi-repo unification plan.
+
+---
+
+## License
+
+Licensed under the [Apache License 2.0](LICENSE).
