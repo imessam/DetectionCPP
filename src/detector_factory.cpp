@@ -62,12 +62,12 @@ void DetectorFactory::registerBackend(const std::string &name,
     throw std::invalid_argument(
         "DetectorFactory::registerBackend requires a non-empty name and valid creator");
   }
-  std::lock_guard<std::mutex> lock(registryMutex());
+  const std::scoped_lock lock(registryMutex());
   registry()[key] = std::move(creator);
 }
 
 auto DetectorFactory::registeredBackends() -> std::vector<std::string> {
-  std::lock_guard<std::mutex> lock(registryMutex());
+  const std::scoped_lock lock(registryMutex());
   std::vector<std::string> names;
   names.reserve(registry().size());
   for (const auto &[name, _] : registry()) {
@@ -83,7 +83,7 @@ auto DetectorFactory::create(const DetectionConfig &config)
 
   CreatorFn creator;
   {
-    std::lock_guard<std::mutex> lock(registryMutex());
+    const std::scoped_lock lock(registryMutex());
     auto iter = registry().find(backend_name);
     if (iter == registry().end()) {
       throw std::invalid_argument(

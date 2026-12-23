@@ -10,6 +10,7 @@
 #include <span>
 #include <sstream>
 #include <stdexcept>
+#include <utility>
 
 namespace detection_cpp {
 
@@ -68,7 +69,7 @@ public:
   }
 
   static void convertCxcywhToXyxyn(const cv::Mat &boxes, cv::Mat &output) {
-    CV_Assert(boxes.type() == CV_32F && boxes.cols == static_cast<int>(BOX_COORDS));
+    CV_Assert(boxes.type() == CV_32F && std::cmp_equal(boxes.cols, BOX_COORDS));
     output.create(boxes.size(), boxes.type());
     for (int row = 0; row < boxes.rows; ++row) {
       const std::span<const float> src(boxes.ptr<float>(row), BOX_COORDS);
@@ -83,7 +84,7 @@ public:
   }
 
   static void convertCxcywhToXywh(const cv::Mat &boxes, cv::Mat &output) {
-    CV_Assert(boxes.type() == CV_32F && boxes.cols == static_cast<int>(BOX_COORDS));
+    CV_Assert(boxes.type() == CV_32F && std::cmp_equal(boxes.cols, BOX_COORDS));
     output.create(boxes.size(), boxes.type());
     for (int row = 0; row < boxes.rows; ++row) {
       const std::span<const float> src(boxes.ptr<float>(row), BOX_COORDS);
