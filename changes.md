@@ -6,6 +6,7 @@
 
 ### Architecture & Unified Backends
 
+- **refactor:** migrated `libs/DetectionData`, `libs/Config`, `Logger` adapter, and `OnnxRuntimeSession` onto the shared `imessam/ComputerVision-core` git submodule (`libs/ComputerVision-core`), refactored CMake to match `Template_cpp_python` (only `ENABLE_TESTS` option, per-target `cxx_std_20`, root `.clang-tidy`), and updated GitHub Actions CI with recursive submodule checkout, `clang-tidy`, and strict MkDocs build
 - **feat:** introduce `IDetector` abstract interface and Template Method `BaseOnnxDetector` owning shared ONNX Runtime lifecycle, timings, class names, and thread-safe per-call `PreprocessContext`
 - **feat:** implement `DetectorYolo` (`include/detection_cpp/detector_yolo.hpp`, `src/detector_yolo.cpp`) supporting standard NMS (`[1, 4+C, N]` / `[1, N, 4+C]`) and end-to-end NMS-free (`[1, N, 6]`) YOLO outputs with float-accurate un-letterboxing
 - **feat:** implement `DetectorRfdetr` (`include/detection_cpp/detector_rfdetr.hpp`, `src/detector_rfdetr.cpp`) supporting ImageNet normalization, 200/300-query detection heads, and optional instance segmentation `Mask` outputs

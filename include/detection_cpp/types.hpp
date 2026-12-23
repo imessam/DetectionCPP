@@ -1,18 +1,15 @@
 #pragma once
 
+#include "cv_core/onnx_types.hpp"
 #include <cstdint>
 #include <string>
 #include <string_view>
 
 namespace detection_cpp {
 
-/**
- * @brief Preferred ONNX Runtime execution provider filter.
- */
-enum class Provider : std::uint8_t { AUTO, TensorRT, CUDA, CPU };
-
-[[nodiscard]] auto providerFromString(std::string_view provider) -> Provider;
-[[nodiscard]] auto providerToString(Provider provider) -> std::string_view;
+using cv_core::Provider;
+using cv_core::providerFromString;
+using cv_core::providerToString;
 
 /**
  * @brief Per-stage latency measurements in milliseconds.

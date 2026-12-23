@@ -1,5 +1,5 @@
 #include "detection_cpp/base_onnx_detector.hpp"
-#include "detection_cpp/logger.hpp"
+#include "cv_core/logger.hpp"
 #include "detection_cpp/utils.hpp"
 #include <chrono>
 #include <filesystem>

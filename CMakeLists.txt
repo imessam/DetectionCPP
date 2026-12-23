@@ -9,25 +9,16 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Choose the type of build." FORCE)
 endif()
 
+set(DETCPP_IS_STANDALONE TRUE)
+
 option(ENABLE_TESTS "Enable C++ tests" OFF)
-option(ENABLE_EXAMPLES "Enable C++ examples" ON)
-option(ENABLE_BENCHMARKS "Enable C++ benchmarks" ON)
 
 include(CTest)
 include(CMakePackageConfigHelpers)
 
-include(${CMAKE_CURRENT_LIST_DIR}/cmake/common.cmake)
-include(${CMAKE_CURRENT_LIST_DIR}/libs/CMakeLists.txt)
-
 add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/src)
-
-if(ENABLE_EXAMPLES)
-  add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/examples)
-endif()
-
-if(ENABLE_BENCHMARKS)
-  add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/benchmarks)
-endif()
+add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/examples)
+add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/benchmarks)
 
 if(ENABLE_TESTS)
   add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/tests)

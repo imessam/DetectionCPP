@@ -1,19 +1,16 @@
 #pragma once
 
+#include "cv_core/onnx_types.hpp"
 #include "detection.h"
 #include "detection_cpp/types.hpp"
-#include <onnxruntime_c_api.h>
 #include <opencv2/opencv.hpp>
 #include <string>
 #include <vector>
 
 namespace detection_cpp {
 
-[[nodiscard]] auto tensor_type_to_string(ONNXTensorElementDataType type)
-    -> const char *;
-
-[[nodiscard]] auto shape_to_string(const std::vector<int64_t> &shape)
-    -> std::string;
+using cv_core::shape_to_string;
+using cv_core::tensor_type_to_string;
 
 void letterBox(const cv::Mat &image, cv::Mat &out_image,
                const cv::Size &target_size, PreprocessContext &ctx,

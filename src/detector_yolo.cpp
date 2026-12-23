@@ -14,7 +14,7 @@ namespace {
 
 auto toLowerAscii(std::string_view text) -> std::string {
   std::string out(text);
-  std::transform(out.begin(), out.end(), out.begin(), [](unsigned char chr) {
+  std::ranges::transform(out, out.begin(), [](unsigned char chr) -> char {
     return static_cast<char>(std::tolower(chr));
   });
   return out;
@@ -189,7 +189,7 @@ void DetectorYolo::postprocessEnd2End(
                       static_cast<int>(std::round(row[END2END_CLASS_IDX]))});
     }
   }
-  std::sort(kept.begin(), kept.end(), [](const RawE2E &lhs, const RawE2E &rhs) {
+  std::ranges::sort(kept, [](const RawE2E &lhs, const RawE2E &rhs) -> bool {
     return lhs.score > rhs.score;
   });
   const size_t limit =

@@ -92,7 +92,7 @@ struct DetectionConfig : public BaseConfig {
   }
   [[nodiscard]] auto device() const -> std::string {
     std::string d = param(KEY_DEVICE, DEFAULT_DEVICE);
-    std::transform(d.begin(), d.end(), d.begin(), [](unsigned char c) {
+    std::ranges::transform(d, d.begin(), [](unsigned char c) -> char {
       return static_cast<char>(std::tolower(c));
     });
     return d;

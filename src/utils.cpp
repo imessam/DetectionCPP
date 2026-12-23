@@ -1,5 +1,5 @@
 #include "detection_cpp/utils.hpp"
-#include "detection_cpp/logger.hpp"
+#include "cv_core/logger.hpp"
 #include "detection_cv.hpp"
 #include <algorithm>
 #include <cmath>
@@ -188,54 +188,6 @@ private:
 
 } // namespace
 
-auto tensor_type_to_string(ONNXTensorElementDataType type) -> const char * {
-  switch (type) {
-  case ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT:
-    return "float";
-  case ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT8:
-    return "uint8";
-  case ONNX_TENSOR_ELEMENT_DATA_TYPE_INT8:
-    return "int8";
-  case ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT16:
-    return "uint16";
-  case ONNX_TENSOR_ELEMENT_DATA_TYPE_INT16:
-    return "int16";
-  case ONNX_TENSOR_ELEMENT_DATA_TYPE_INT32:
-    return "int32";
-  case ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64:
-    return "int64";
-  case ONNX_TENSOR_ELEMENT_DATA_TYPE_STRING:
-    return "string";
-  case ONNX_TENSOR_ELEMENT_DATA_TYPE_BOOL:
-    return "bool";
-  case ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16:
-    return "float16";
-  case ONNX_TENSOR_ELEMENT_DATA_TYPE_DOUBLE:
-    return "double";
-  case ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT32:
-    return "uint32";
-  case ONNX_TENSOR_ELEMENT_DATA_TYPE_UINT64:
-    return "uint64";
-  case ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16:
-    return "bfloat16";
-  default:
-    return "unknown";
-  }
-}
-
-auto shape_to_string(const std::vector<int64_t> &shape) -> std::string {
-  std::ostringstream stream;
-  stream << "[";
-  for (size_t idx = 0; idx < shape.size(); ++idx) {
-    if (idx > 0) {
-      stream << ", ";
-    }
-    stream << shape[idx];
-  }
-  stream << "]";
-  return stream.str();
-}
-
 void letterBox(const cv::Mat &image, cv::Mat &out_image,
                const cv::Size &target_size, PreprocessContext &ctx,
                const cv::Scalar &pad_color) {
@@ -277,8 +229,9 @@ void nmsBoxes(const std::vector<cv::Rect2f> &boxes,
     return;
   }
 
-  std::sort(sorted.begin(), sorted.end(),
-            [&scores](int lhs, int rhs) { return scores[lhs] > scores[rhs]; });
+  std::ranges::sort(sorted, [&scores](int lhs, int rhs) -> bool {
+    return scores[lhs] > scores[rhs];
+  });
 
   std::vector<float> areas(num_boxes, 0.0F);
   for (size_t idx = 0; idx < num_boxes; ++idx) {

@@ -12,7 +12,7 @@ namespace detection_cpp {
 namespace {
 
 auto toLowerCopy(std::string str) -> std::string {
-  std::transform(str.begin(), str.end(), str.begin(), [](unsigned char chr) {
+  std::ranges::transform(str, str.begin(), [](unsigned char chr) -> char {
     return static_cast<char>(std::tolower(chr));
   });
   return str;
@@ -226,9 +226,9 @@ void DetectorRfdetr::postprocess(
   }
 
   const int num_to_keep = std::min(params.max_number_boxes, num_dets);
-  std::partial_sort(indices.begin(), indices.begin() + num_to_keep,
-                    indices.begin() + num_dets,
-                    [&](int lhs, int rhs) { return scores[lhs] > scores[rhs]; });
+  std::ranges::partial_sort(
+      indices, indices.begin() + num_to_keep,
+      [&](int lhs, int rhs) -> bool { return scores[lhs] > scores[rhs]; });
   indices.resize(num_to_keep);
 
   const auto orig_w_f = static_cast<float>(ctx.origin_width);

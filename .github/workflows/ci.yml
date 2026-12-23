@@ -2,9 +2,10 @@ name: CI
 
 on:
   push:
-    branches: [ main ]
+    branches: [main]
   pull_request:
-    branches: [ main ]
+    branches: [main]
+  workflow_dispatch:
 
 jobs:
   build-and-test:
@@ -12,11 +13,21 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
 
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y libopencv-dev libyaml-cpp-dev libgtest-dev
+          sudo apt-get install -y libopencv-dev libyaml-cpp-dev libgtest-dev clang-tidy
 
       - name: Download ONNX Runtime
         run: |
@@ -28,10 +39,20 @@ jobs:
 
       - name: Configure and build (Release)
         run: |
-          cmake -B build -DCMAKE_BUILD_TYPE=Release -DENABLE_TESTS=ON -DENABLE_EXAMPLES=ON \
+          cmake -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DENABLE_TESTS=ON \
+            -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
             -DONNXRUNTIME_ROOT_DIR=$PWD/third_party/onnxruntime-linux-x64-1.21.0
           cmake --build build -j$(nproc)
 
       - name: Run tests
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Run clang-tidy
+        run: clang-tidy -p build --warnings-as-errors='*' src/*.cpp
+
+      - name: Build docs (strict)
         run: |
-          ctest --test-dir build --output-on-failure
+          uv pip install --system "mkdocs==1.6.1" "mkdocs-material>=9.5.0"
+          mkdocs build --strict

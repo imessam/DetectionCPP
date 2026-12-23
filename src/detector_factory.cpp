@@ -15,7 +15,7 @@ namespace detection_cpp {
 namespace {
 
 auto toLower(std::string str) -> std::string {
-  std::transform(str.begin(), str.end(), str.begin(), [](unsigned char chr) {
+  std::ranges::transform(str, str.begin(), [](unsigned char chr) -> char {
     return static_cast<char>(std::tolower(chr));
   });
   return str;

@@ -1,8 +1,16 @@
+include_guard(GLOBAL)
 cmake_minimum_required(VERSION 3.15...3.31)
 
-set(libs_include_detection_cpp
-    ${CMAKE_CURRENT_LIST_DIR}/DetectionData/cpp/include
-    ${CMAKE_CURRENT_LIST_DIR}/Config/cpp/include
-)
+set(_cv_core_dir ${CMAKE_CURRENT_LIST_DIR}/ComputerVision-core)
 
-add_subdirectory(${CMAKE_CURRENT_LIST_DIR}/Config/cpp ${CMAKE_BINARY_DIR}/libs_config)
+include(${_cv_core_dir}/modules/detection_data/cpp/src/CMakeLists.txt)
+include(${_cv_core_dir}/modules/config/cpp/src/CMakeLists.txt)
+include(${_cv_core_dir}/modules/logger/cpp/src/CMakeLists.txt)
+include(${_cv_core_dir}/modules/onnx_runtime/cpp/src/CMakeLists.txt)
+
+set(libs_targets_detection_cpp
+  cv_core::detection_data
+  cv_core::config
+  cv_core::logger
+  cv_core::onnx_runtime
+)
