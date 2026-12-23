@@ -13,13 +13,13 @@ auto resolveProjectPath(const std::string &path) -> std::string {
   if (path.empty()) {
     return path;
   }
-  const std::filesystem::path p(path);
-  if (p.is_absolute() || std::filesystem::exists(p)) {
+  const std::filesystem::path file_path(path);
+  if (file_path.is_absolute() || std::filesystem::exists(file_path)) {
     return path;
   }
 #ifdef SOURCE_ROOT_DETECTION
   const std::filesystem::path candidate =
-      std::filesystem::path(DETCPP_XSTR(SOURCE_ROOT_DETECTION)) / p;
+      std::filesystem::path(DETCPP_XSTR(SOURCE_ROOT_DETECTION)) / file_path;
   if (std::filesystem::exists(candidate)) {
     return candidate.string();
   }
@@ -61,7 +61,7 @@ BaseOnnxDetector::BaseOnnxDetector(const DetectionConfig &config,
                                 << " class names from " << labels_path;
   }
 
-  warmup();
+  session_->warmup();
 }
 
 void BaseOnnxDetector::warmup() { session_->warmup(); }

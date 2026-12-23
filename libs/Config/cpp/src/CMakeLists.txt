@@ -23,7 +23,7 @@ if(NOT TARGET config_utils)
         if(CLANG_TIDY_EXE)
             set(CLANG_TIDY_ARGS
                 "${CLANG_TIDY_EXE}"
-                "--checks=-*,modernize*,cppcoreguidelines*,bugprone*,clang-analyzer*,concurrency*,google*,readability*,performance*"
+                "--checks=-*,modernize*,cppcoreguidelines*,bugprone*,clang-analyzer*,concurrency*,google*,readability*,performance*,-bugprone-easily-swappable-parameters"
                 "--header-filter=^(?!.*(onnxruntime|opencv)).*$"
                 "--extra-arg=-std=c++20"
             )

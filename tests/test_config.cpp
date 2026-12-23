@@ -89,4 +89,52 @@ TEST(DetectionConfigTest, EnvVarOverrideSelectsBackend) {
   std::filesystem::remove_all(dir);
 }
 
+TEST(DetectionConfigTest, YamlMaxDetectionsDefaultAndAlias) {
+  DetectionConfig defaults;
+  EXPECT_EQ(defaults.maxNumberBoxes(), 50);
+  EXPECT_EQ(defaults.maxDetections(), 50);
+  EXPECT_EQ(InferenceParams{}.max_number_boxes, 50);
+
+  const auto tmp_dir =
+      std::filesystem::temp_directory_path() / "detcpp_max_dets_cfgs";
+  std::filesystem::create_directories(tmp_dir);
+
+  // 1. Omitting both keys defaults to 50
+  const auto omitted = tmp_dir / "config_yolo.yaml";
+  {
+    std::ofstream ofs(omitted);
+    ofs << "backend: yolo\nmodel_path: dummy.onnx\n";
+  }
+  DetectionConfig cfg_default;
+  ConfigLoader::loadFromYamlFile(cfg_default, omitted.string());
+  EXPECT_NO_THROW(cfg_default.validate());
+  EXPECT_EQ(cfg_default.maxNumberBoxes(), 50);
+  EXPECT_EQ(cfg_default.inferenceParams().max_number_boxes, 50);
+
+  // 2. Using max_detections alias sets the limit
+  const auto alias_yaml = tmp_dir / "config_alias.yaml";
+  {
+    std::ofstream ofs(alias_yaml);
+    ofs << "backend: rfdetr\nmodel_path: dummy.onnx\nmax_detections: 15\n";
+  }
+  DetectionConfig cfg_alias;
+  ConfigLoader::loadFromYamlFile(cfg_alias, alias_yaml.string());
+  EXPECT_NO_THROW(cfg_alias.validate());
+  EXPECT_EQ(cfg_alias.maxNumberBoxes(), 15);
+  EXPECT_EQ(cfg_alias.maxDetections(), 15);
+  EXPECT_EQ(cfg_alias.inferenceParams().max_number_boxes, 15);
+
+  // 3. Invalid max_detections <= 0 fails validation
+  const auto bad_yaml = tmp_dir / "config_bad.yaml";
+  {
+    std::ofstream ofs(bad_yaml);
+    ofs << "backend: rfdetr\nmodel_path: dummy.onnx\nmax_detections: 0\n";
+  }
+  DetectionConfig cfg_bad;
+  ConfigLoader::loadFromYamlFile(cfg_bad, bad_yaml.string());
+  EXPECT_THROW(cfg_bad.validate(), std::invalid_argument);
+
+  std::filesystem::remove_all(tmp_dir);
+}
+
 } // namespace detection_cpp

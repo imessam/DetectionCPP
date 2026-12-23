@@ -19,7 +19,8 @@ void letterBox(const cv::Mat &image, cv::Mat &out_image,
                const cv::Size &target_size, PreprocessContext &ctx,
                const cv::Scalar &pad_color = cv::Scalar(114, 114, 114));
 
-[[nodiscard]] auto scaleBoxFromLetterbox(float x1, float y1, float x2, float y2,
+[[nodiscard]] auto scaleBoxFromLetterbox(float box_x1, float box_y1,
+                                         float box_x2, float box_y2,
                                          const PreprocessContext &ctx)
     -> cv::Rect2f;
 

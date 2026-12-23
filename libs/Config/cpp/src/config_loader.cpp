@@ -39,8 +39,8 @@ void ConfigLoader::loadFromYamlFile(BaseConfig &config,
     if (node["backend"] && node["backend"].IsScalar()) {
       backend_name = node["backend"].as<std::string>();
       std::transform(backend_name.begin(), backend_name.end(),
-                     backend_name.begin(), [](unsigned char c) {
-                       return static_cast<char>(std::tolower(c));
+                     backend_name.begin(), [](unsigned char chr) {
+                       return static_cast<char>(std::tolower(chr));
                      });
     } else {
       backend_name = extractBackendFromFileName(yaml_path);

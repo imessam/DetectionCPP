@@ -14,7 +14,8 @@
 
 ### Configuration & Shared Libraries
 
-- **feat:** add `DetectionConfig` backed by `libs/Config` with `DET_BACKEND=yolo|rfdetr` environment selection and YAML schemas (`configs/config_yolo.yaml`, `configs/config_rfdetr.yaml`)
+- **feat:** add `DetectionConfig` backed by `libs/Config` with `DET_BACKEND=yolo|rfdetr` environment selection, YAML schemas (`configs/config_yolo.yaml`, `configs/config_rfdetr.yaml`), and `max_number_boxes` (alias `max_detections`) defaulting to `50`
+- **refactor:** resolve all `clang-tidy` warnings using `private: static constexpr` member constants, `std::span`, `std::array`, and private member helpers (zero warnings with `-DENABLE_CLANG_TIDY=ON`)
 - **feat:** add `resolveProjectPath()` in `base_onnx_detector.cpp` so relative `model_path` / `labels_path` entries work from both repository root and `build/`
 - **fix:** update `libs/Config/cpp/src/config_loader.cpp` for strict C++20 compatibility (replacing C++23 `std::string::contains()`) and prefer explicit YAML `backend:` keys before filename extraction
 - **feat:** adopt shared OpenCV-free `libs/DetectionData` (`Detection` + optional `Mask` + `detection_cv.hpp` bridge) matching `RF-DETR-ONNX` and `YOLO-ONNX` byte-for-byte

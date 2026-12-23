@@ -14,11 +14,11 @@ namespace detection_cpp {
 
 namespace {
 
-auto toLower(std::string s) -> std::string {
-  std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
-    return static_cast<char>(std::tolower(c));
+auto toLower(std::string str) -> std::string {
+  std::transform(str.begin(), str.end(), str.begin(), [](unsigned char chr) {
+    return static_cast<char>(std::tolower(chr));
   });
-  return s;
+  return str;
 }
 
 auto registryMutex() -> std::mutex & {
@@ -84,12 +84,12 @@ auto DetectorFactory::create(const DetectionConfig &config)
   CreatorFn creator;
   {
     std::lock_guard<std::mutex> lock(registryMutex());
-    auto it = registry().find(backend_name);
-    if (it == registry().end()) {
+    auto iter = registry().find(backend_name);
+    if (iter == registry().end()) {
       throw std::invalid_argument(
           "DetectorFactory: unknown backend '" + backend_name + "'");
     }
-    creator = it->second;
+    creator = iter->second;
   }
   return creator(config);
 }

@@ -362,6 +362,7 @@ TEST(DetectorsTest, RealModelsViaEnvBackend) {
   auto yolo = DetectorFactory::createFromEnv();
   ASSERT_NE(yolo, nullptr);
   EXPECT_EQ(yolo->backendName(), "yolo");
+  EXPECT_EQ(yolo->defaultParams().max_number_boxes, 50);
   std::vector<detectiondata::Detection> yolo_dets;
   Timings yolo_timings;
   yolo->predict(img, yolo_dets, yolo_timings);
@@ -378,12 +379,16 @@ TEST(DetectorsTest, RealModelsViaEnvBackend) {
     EXPECT_GE(d.normalized_box.y_top, 0.0F);
     EXPECT_LE(d.normalized_box.y_top, 1.0F);
   }
+  std::vector<detectiondata::Detection> capped_dets;
+  yolo->predict(img, capped_dets, yolo_timings, InferenceParams{0.25F, 0.45F, 3});
+  EXPECT_EQ(capped_dets.size(), 3U);
 
   // 2. DET_BACKEND=rfdetr
   guard.set("rfdetr");
   auto rfdetr = DetectorFactory::createFromEnv();
   ASSERT_NE(rfdetr, nullptr);
   EXPECT_EQ(rfdetr->backendName(), "rfdetr");
+  EXPECT_EQ(rfdetr->defaultParams().max_number_boxes, 50);
   std::vector<detectiondata::Detection> rf_dets;
   Timings rf_timings;
   rfdetr->predict(img, rf_dets, rf_timings);
@@ -399,6 +404,49 @@ TEST(DetectorsTest, RealModelsViaEnvBackend) {
     EXPECT_GE(d.normalized_box.y_top, 0.0F);
     EXPECT_LE(d.normalized_box.y_top, 1.0F);
   }
+}
+
+TEST(DetectorsTest, MaxDetectionsFromYamlCapsBothBackends) {
+  auto yolo_model = writeYoloModel("detcpp_yolo_cap.onnx", false, false);
+  auto rf_model = writeRfdetrModel("detcpp_rf_cap.onnx", 16, false, false);
+  auto tmp_dir = std::filesystem::temp_directory_path() / "detcpp_yaml_cap";
+  std::filesystem::create_directories(tmp_dir);
+
+  auto yolo_yaml = tmp_dir / "config_yolo.yaml";
+  {
+    std::ofstream ofs(yolo_yaml);
+    ofs << "backend: yolo\n"
+        << "model_path: " << yolo_model.string() << "\n"
+        << "device: cpu\n"
+        << "max_number_boxes: 1\n";
+  }
+  auto yolo = DetectorFactory::createFromYaml(yolo_yaml.string());
+  EXPECT_EQ(yolo->defaultParams().max_number_boxes, 1);
+  cv::Mat img(640, 640, CV_8UC3, cv::Scalar(100, 100, 100));
+  std::vector<detectiondata::Detection> dets;
+  Timings timings;
+  yolo->predict(img, dets, timings);
+  ASSERT_EQ(dets.size(), 1U);
+  EXPECT_EQ(dets[0].class_id, 1);
+
+  auto rf_yaml = tmp_dir / "config_rfdetr.yaml";
+  {
+    std::ofstream ofs(rf_yaml);
+    ofs << "backend: rfdetr\n"
+        << "model_path: " << rf_model.string() << "\n"
+        << "device: cpu\n"
+        << "conf_threshold: 0.5\n"
+        << "max_detections: 1\n";
+  }
+  auto rfdetr = DetectorFactory::createFromYaml(rf_yaml.string());
+  EXPECT_EQ(rfdetr->defaultParams().max_number_boxes, 1);
+  rfdetr->predict(img, dets, timings);
+  ASSERT_EQ(dets.size(), 1U);
+  EXPECT_EQ(dets[0].class_id, 2);
+
+  std::filesystem::remove_all(tmp_dir);
+  std::filesystem::remove(yolo_model);
+  std::filesystem::remove(rf_model);
 }
 
 } // namespace detection_cpp

@@ -29,7 +29,7 @@ void printUsage(const char *program_name) {
       << "  --provider STRING   Override provider ('auto'|'tensorrt'|'cuda'|'cpu')\n"
       << "  --threshold FLOAT   Override conf_threshold\n"
       << "  --iou FLOAT         Override iou_threshold\n"
-      << "  --max_boxes INT     Override max_number_boxes\n"
+      << "  --max_boxes INT     Override max_number_boxes (alias: --max_detections, default: 50)\n"
       << "  --output PATH       Output image path (default: output/output.jpg)\n"
       << "  --help              Show this help message\n";
 }
@@ -98,7 +98,8 @@ int main(int argc, char **argv) {
       } else if (arg == "--iou" && i + 1 < argc) {
         iou = std::stof(argv[++i]);
         has_iou = true;
-      } else if (arg == "--max_boxes" && i + 1 < argc) {
+      } else if ((arg == "--max_boxes" || arg == "--max_detections") &&
+                 i + 1 < argc) {
         max_boxes = std::stoi(argv[++i]);
         has_max_boxes = true;
       } else if (arg == "--image" && i + 1 < argc) {
@@ -165,6 +166,8 @@ int main(int argc, char **argv) {
     if (has_max_boxes) {
       cfg.params[detection_cpp::DetectionConfig::KEY_MAX_BOXES] =
           std::to_string(max_boxes);
+      cfg.extra_params.erase(
+          detection_cpp::DetectionConfig::KEY_MAX_DETECTIONS);
     }
 
     auto detector = detection_cpp::DetectorFactory::create(cfg);

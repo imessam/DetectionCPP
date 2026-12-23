@@ -20,7 +20,8 @@
 | `provider` | No | `auto` | Execution provider filter (`auto`, `tensorrt`, `cuda`, `cpu`) |
 | `conf_threshold` | No | `0.25` | Confidence threshold in `[0.0, 1.0]` |
 | `iou_threshold` | No | `0.45` | NMS IoU threshold in `[0.0, 1.0]` |
-| `max_number_boxes` | No | `300` | Maximum detections returned (`> 0`) |
+| `max_number_boxes` | No | `50` | Maximum detections returned (`> 0`) |
+| `max_detections` | No | `50` | Alias for `max_number_boxes` (used when `max_number_boxes` is left at default) |
 | `trt_cache_path` | No | `""` | Directory for TensorRT FP16 engine cache (auto-created) |
 | `output_format` | No | `auto` | *(YOLO extra)* `auto`, `nms`, or `end2end` |
 
@@ -36,7 +37,7 @@
     provider: auto
     conf_threshold: 0.25
     iou_threshold: 0.45
-    max_number_boxes: 300
+    max_number_boxes: 50
     trt_cache_path: models/trt_engines
     output_format: auto
     ```
@@ -51,6 +52,6 @@
     provider: auto
     conf_threshold: 0.5
     iou_threshold: 0.45
-    max_number_boxes: 300
+    max_number_boxes: 50
     trt_cache_path: models/trt_engines
     ```

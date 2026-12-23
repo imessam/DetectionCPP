@@ -1,22 +1,21 @@
 #include "detection_cpp/detector_yolo.hpp"
 #include "detection_cpp/utils.hpp"
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cfloat>
 #include <cmath>
+#include <span>
 #include <stdexcept>
 
 namespace detection_cpp {
 
 namespace {
 
-constexpr int kDefaultYoloSize = 640;
-constexpr float kNmsClassOffset = 7680.0F;
-
-auto toLowerAscii(std::string_view sv) -> std::string {
-  std::string out(sv);
-  std::transform(out.begin(), out.end(), out.begin(), [](unsigned char c) {
-    return static_cast<char>(std::tolower(c));
+auto toLowerAscii(std::string_view text) -> std::string {
+  std::string out(text);
+  std::transform(out.begin(), out.end(), out.begin(), [](unsigned char chr) {
+    return static_cast<char>(std::tolower(chr));
   });
   return out;
 }
@@ -37,6 +36,55 @@ auto makeDetection(const cv::Rect2f &box_f, float score, int class_id,
       static_cast<int>(std::round(box_f.width)),
       static_cast<int>(std::round(box_f.height)));
   return det;
+}
+
+struct BestPred {
+  float center_x{0.0F};
+  float center_y{0.0F};
+  float box_w{0.0F};
+  float box_h{0.0F};
+  float best_score{-FLT_MAX};
+  int best_cls{-1};
+};
+
+auto extractBestChannelsFirst(std::span<const float> base, int pred_idx,
+                              int num_preds, int num_classes, int coord_count)
+    -> BestPred {
+  const auto stride = static_cast<size_t>(num_preds);
+  const auto offset = static_cast<size_t>(pred_idx);
+  BestPred pred;
+  pred.center_x = base[offset];
+  pred.center_y = base[stride + offset];
+  pred.box_w = base[(2U * stride) + offset];
+  pred.box_h = base[(3U * stride) + offset];
+  for (int cls = 0; cls < num_classes; ++cls) {
+    const auto row_idx =
+        static_cast<size_t>(coord_count) + static_cast<size_t>(cls);
+    const float score = base[(row_idx * stride) + offset];
+    if (score > pred.best_score) {
+      pred.best_score = score;
+      pred.best_cls = cls;
+    }
+  }
+  return pred;
+}
+
+auto extractBestChannelsLast(std::span<const float> row, int num_classes,
+                             int coord_count) -> BestPred {
+  BestPred pred;
+  pred.center_x = row[0];
+  pred.center_y = row[1];
+  pred.box_w = row[2];
+  pred.box_h = row[3];
+  for (int cls = 0; cls < num_classes; ++cls) {
+    const float score =
+        row[static_cast<size_t>(coord_count) + static_cast<size_t>(cls)];
+    if (score > pred.best_score) {
+      pred.best_score = score;
+      pred.best_cls = cls;
+    }
+  }
+  return pred;
 }
 
 } // namespace
@@ -64,8 +112,8 @@ DetectorYolo::DetectorYolo(const DetectionConfig &config)
 
 void DetectorYolo::preprocess(const cv::Mat &image, cv::Mat &input_tensor,
                               PreprocessContext &ctx) const {
-  const int target_h = inputHeight() > 0 ? inputHeight() : kDefaultYoloSize;
-  const int target_w = inputWidth() > 0 ? inputWidth() : kDefaultYoloSize;
+  const int target_h = inputHeight() > 0 ? inputHeight() : DEFAULT_YOLO_SIZE;
+  const int target_w = inputWidth() > 0 ? inputWidth() : DEFAULT_YOLO_SIZE;
   const int channels = inputChannels();
 
   cv::Mat rgb;
@@ -82,34 +130,154 @@ void DetectorYolo::preprocess(const cv::Mat &image, cv::Mat &input_tensor,
   cv::Mat letterboxed;
   letterBox(rgb, letterboxed, cv::Size(target_w, target_h), ctx);
 
-  const int plane_size = target_h * target_w;
-  int dims[] = {1, channels, target_h, target_w};
-  input_tensor.create(4, dims, CV_32F);
-  float *out_ptr = input_tensor.ptr<float>();
+  const auto plane_size =
+      static_cast<size_t>(target_h) * static_cast<size_t>(target_w);
+  std::array<int, TENSOR_DIMS_4D> dims = {1, channels, target_h, target_w};
+  input_tensor.create(static_cast<int>(dims.size()), dims.data(), CV_32F);
+  auto *out_ptr = input_tensor.ptr<float>();
 
-  constexpr float kScale = 1.0F / 255.0F;
   if (channels == 1) {
     cv::Mat gray;
     cv::cvtColor(letterboxed, gray, cv::COLOR_RGB2GRAY);
     cv::Mat plane(target_h, target_w, CV_32F, out_ptr);
-    gray.convertTo(plane, CV_32F, kScale);
+    gray.convertTo(plane, CV_32F, PIXEL_SCALE);
     return;
   }
 
-  float *r_dst = out_ptr;
-  float *g_dst = out_ptr + plane_size;
-  float *b_dst = out_ptr + 2 * plane_size;
+  const std::span<float> tensor_span(out_ptr, RGB_CHANNELS * plane_size);
+  const auto r_dst = tensor_span.subspan(0U, plane_size);
+  const auto g_dst = tensor_span.subspan(plane_size, plane_size);
+  const auto b_dst = tensor_span.subspan(2U * plane_size, plane_size);
+  const auto width_sz = static_cast<size_t>(target_w);
 
-  for (int y = 0; y < target_h; ++y) {
-    const auto *row = letterboxed.ptr<uint8_t>(y);
-    const int row_offset = y * target_w;
-    for (int x = 0; x < target_w; ++x) {
-      const int dst_idx = row_offset + x;
-      const int src_idx = 3 * x;
-      r_dst[dst_idx] = static_cast<float>(row[src_idx + 0]) * kScale;
-      g_dst[dst_idx] = static_cast<float>(row[src_idx + 1]) * kScale;
-      b_dst[dst_idx] = static_cast<float>(row[src_idx + 2]) * kScale;
+  for (int row = 0; row < target_h; ++row) {
+    const std::span<const uint8_t> src_row(letterboxed.ptr<uint8_t>(row),
+                                           width_sz * RGB_CHANNELS);
+    const size_t row_offset = static_cast<size_t>(row) * width_sz;
+    for (int col = 0; col < target_w; ++col) {
+      const size_t dst_idx = row_offset + static_cast<size_t>(col);
+      const size_t src_idx = RGB_CHANNELS * static_cast<size_t>(col);
+      r_dst[dst_idx] = static_cast<float>(src_row[src_idx]) * PIXEL_SCALE;
+      g_dst[dst_idx] = static_cast<float>(src_row[src_idx + 1U]) * PIXEL_SCALE;
+      b_dst[dst_idx] = static_cast<float>(src_row[src_idx + 2U]) * PIXEL_SCALE;
     }
+  }
+}
+
+void DetectorYolo::postprocessEnd2End(
+    const cv::Mat &raw, const PreprocessContext &ctx,
+    const InferenceParams &params,
+    std::vector<detectiondata::Detection> &detections) {
+  if (raw.cols < END2END_COLS) {
+    throw std::runtime_error("END2END YOLO output expects >= 6 columns");
+  }
+  struct RawE2E {
+    float box_x1;
+    float box_y1;
+    float box_x2;
+    float box_y2;
+    float score;
+    int class_id;
+  };
+  const auto row_cols = static_cast<size_t>(raw.cols);
+  std::vector<RawE2E> kept;
+  kept.reserve(static_cast<size_t>(raw.rows));
+  for (int row_idx = 0; row_idx < raw.rows; ++row_idx) {
+    const std::span<const float> row(raw.ptr<float>(row_idx), row_cols);
+    if (row[END2END_SCORE_IDX] > params.conf_threshold) {
+      kept.push_back({row[0], row[1], row[2], row[3], row[END2END_SCORE_IDX],
+                      static_cast<int>(std::round(row[END2END_CLASS_IDX]))});
+    }
+  }
+  std::sort(kept.begin(), kept.end(), [](const RawE2E &lhs, const RawE2E &rhs) {
+    return lhs.score > rhs.score;
+  });
+  const size_t limit =
+      std::min(kept.size(), static_cast<size_t>(params.max_number_boxes));
+  detections.reserve(limit);
+  for (size_t idx = 0; idx < limit; ++idx) {
+    const auto &cand = kept[idx];
+    const cv::Rect2f box_f = scaleBoxFromLetterbox(
+        cand.box_x1, cand.box_y1, cand.box_x2, cand.box_y2, ctx);
+    if (box_f.width > 0.0F && box_f.height > 0.0F) {
+      detections.push_back(makeDetection(box_f, cand.score, cand.class_id,
+                                         ctx.origin_width, ctx.origin_height));
+    }
+  }
+}
+
+void DetectorYolo::postprocessNms(
+    const cv::Mat &raw, const PreprocessContext &ctx,
+    const InferenceParams &params,
+    std::vector<detectiondata::Detection> &detections) {
+  const bool channels_first = (raw.rows < raw.cols && raw.rows >= MIN_NMS_ATTRS);
+  const int num_preds = channels_first ? raw.cols : raw.rows;
+  const int num_attrs = channels_first ? raw.rows : raw.cols;
+  const int num_classes = num_attrs - BOX_COORD_COUNT;
+  if (num_classes <= 0 || num_preds <= 0) {
+    return;
+  }
+
+  thread_local std::vector<cv::Rect2f> scaled_boxes;
+  thread_local std::vector<cv::Rect2f> nms_boxes;
+  thread_local std::vector<float> scores;
+  thread_local std::vector<int> class_ids;
+  thread_local std::vector<int> indices;
+  scaled_boxes.clear();
+  nms_boxes.clear();
+  scores.clear();
+  class_ids.clear();
+  indices.clear();
+
+  const size_t total_elems =
+      static_cast<size_t>(raw.rows) * static_cast<size_t>(raw.cols);
+  const std::span<const float> base(raw.ptr<float>(), total_elems);
+  const auto row_cols = static_cast<size_t>(raw.cols);
+
+  for (int pred_idx = 0; pred_idx < num_preds; ++pred_idx) {
+    const BestPred pred =
+        channels_first
+            ? extractBestChannelsFirst(base, pred_idx, num_preds, num_classes,
+                                       BOX_COORD_COUNT)
+            : extractBestChannelsLast(
+                  std::span<const float>(raw.ptr<float>(pred_idx), row_cols),
+                  num_classes, BOX_COORD_COUNT);
+
+    if (pred.best_score <= params.conf_threshold || pred.best_cls < 0) {
+      continue;
+    }
+
+    const cv::Rect2f box_f = scaleBoxFromLetterbox(
+        pred.center_x - (pred.box_w * HALF),
+        pred.center_y - (pred.box_h * HALF),
+        pred.center_x + (pred.box_w * HALF),
+        pred.center_y + (pred.box_h * HALF), ctx);
+    if (box_f.width <= 0.0F || box_f.height <= 0.0F) {
+      continue;
+    }
+
+    const float offset = static_cast<float>(pred.best_cls) * NMS_CLASS_OFFSET;
+    scaled_boxes.push_back(box_f);
+    nms_boxes.emplace_back(box_f.x + offset, box_f.y + offset, box_f.width,
+                           box_f.height);
+    scores.push_back(pred.best_score);
+    class_ids.push_back(pred.best_cls);
+  }
+
+  if (scaled_boxes.empty()) {
+    return;
+  }
+
+  nmsBoxes(nms_boxes, scores, params.conf_threshold, params.iou_threshold,
+           indices);
+  const size_t limit =
+      std::min(indices.size(), static_cast<size_t>(params.max_number_boxes));
+  detections.reserve(limit);
+  for (size_t idx = 0; idx < limit; ++idx) {
+    const int kept_idx = indices[idx];
+    detections.push_back(makeDetection(scaled_boxes[kept_idx], scores[kept_idx],
+                                       class_ids[kept_idx], ctx.origin_width,
+                                       ctx.origin_height));
   }
 }
 
@@ -134,132 +302,15 @@ void DetectorYolo::postprocess(
 
   YoloOutputFormat fmt = output_format_;
   if (fmt == YoloOutputFormat::AUTO) {
-    fmt = (raw.cols == 6 && raw.rows != 6) ? YoloOutputFormat::END2END
-                                           : YoloOutputFormat::NMS;
+    fmt = (raw.cols == END2END_COLS && raw.rows != END2END_COLS)
+              ? YoloOutputFormat::END2END
+              : YoloOutputFormat::NMS;
   }
 
   if (fmt == YoloOutputFormat::END2END) {
-    if (raw.cols < 6) {
-      throw std::runtime_error("END2END YOLO output expects >= 6 columns");
-    }
-    struct RawE2E {
-      float x1, y1, x2, y2, score;
-      int class_id;
-    };
-    std::vector<RawE2E> kept;
-    for (int i = 0; i < raw.rows; ++i) {
-      const float *row = raw.ptr<float>(i);
-      if (row[4] > params.conf_threshold) {
-        kept.push_back({row[0], row[1], row[2], row[3], row[4],
-                        static_cast<int>(std::round(row[5]))});
-      }
-    }
-    std::sort(kept.begin(), kept.end(),
-              [](const RawE2E &a, const RawE2E &b) {
-                return a.score > b.score;
-              });
-    const size_t limit = std::min(kept.size(),
-                                  static_cast<size_t>(params.max_number_boxes));
-    detections.reserve(limit);
-    for (size_t i = 0; i < limit; ++i) {
-      const auto &k = kept[i];
-      const cv::Rect2f box_f = scaleBoxFromLetterbox(k.x1, k.y1, k.x2, k.y2, ctx);
-      if (box_f.width > 0.0F && box_f.height > 0.0F) {
-        detections.push_back(makeDetection(box_f, k.score, k.class_id,
-                                           ctx.origin_width, ctx.origin_height));
-      }
-    }
-    return;
-  }
-
-  const bool channels_first = (raw.rows < raw.cols && raw.rows >= 5);
-  const int num_preds = channels_first ? raw.cols : raw.rows;
-  const int num_attrs = channels_first ? raw.rows : raw.cols;
-  const int num_classes = num_attrs - 4;
-  if (num_classes <= 0 || num_preds <= 0) {
-    return;
-  }
-
-  thread_local std::vector<cv::Rect2f> scaled_boxes;
-  thread_local std::vector<cv::Rect2f> nms_boxes;
-  thread_local std::vector<float> scores;
-  thread_local std::vector<int> class_ids;
-  thread_local std::vector<int> indices;
-  scaled_boxes.clear();
-  nms_boxes.clear();
-  scores.clear();
-  class_ids.clear();
-  indices.clear();
-
-  const float *base = raw.ptr<float>();
-  for (int i = 0; i < num_preds; ++i) {
-    float cx = 0.0F;
-    float cy = 0.0F;
-    float w = 0.0F;
-    float h = 0.0F;
-    float best_score = -FLT_MAX;
-    int best_cls = -1;
-
-    if (channels_first) {
-      cx = base[0 * num_preds + i];
-      cy = base[1 * num_preds + i];
-      w = base[2 * num_preds + i];
-      h = base[3 * num_preds + i];
-      for (int c = 0; c < num_classes; ++c) {
-        const float s = base[(4 + c) * num_preds + i];
-        if (s > best_score) {
-          best_score = s;
-          best_cls = c;
-        }
-      }
-    } else {
-      const float *row = raw.ptr<float>(i);
-      cx = row[0];
-      cy = row[1];
-      w = row[2];
-      h = row[3];
-      for (int c = 0; c < num_classes; ++c) {
-        const float s = row[4 + c];
-        if (s > best_score) {
-          best_score = s;
-          best_cls = c;
-        }
-      }
-    }
-
-    if (best_score <= params.conf_threshold || best_cls < 0) {
-      continue;
-    }
-
-    const cv::Rect2f box_f = scaleBoxFromLetterbox(
-        cx - (w * 0.5F), cy - (h * 0.5F), cx + (w * 0.5F), cy + (h * 0.5F),
-        ctx);
-    if (box_f.width <= 0.0F || box_f.height <= 0.0F) {
-      continue;
-    }
-
-    const float offset = static_cast<float>(best_cls) * kNmsClassOffset;
-    scaled_boxes.push_back(box_f);
-    nms_boxes.emplace_back(box_f.x + offset, box_f.y + offset, box_f.width,
-                           box_f.height);
-    scores.push_back(best_score);
-    class_ids.push_back(best_cls);
-  }
-
-  if (scaled_boxes.empty()) {
-    return;
-  }
-
-  nmsBoxes(nms_boxes, scores, params.conf_threshold, params.iou_threshold,
-           indices);
-  const size_t limit = std::min(indices.size(),
-                                static_cast<size_t>(params.max_number_boxes));
-  detections.reserve(limit);
-  for (size_t i = 0; i < limit; ++i) {
-    const int idx = indices[i];
-    detections.push_back(makeDetection(scaled_boxes[idx], scores[idx],
-                                       class_ids[idx], ctx.origin_width,
-                                       ctx.origin_height));
+    postprocessEnd2End(raw, ctx, params, detections);
+  } else {
+    postprocessNms(raw, ctx, params, detections);
   }
 }
 

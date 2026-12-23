@@ -63,7 +63,7 @@ device: gpu
 provider: auto
 conf_threshold: 0.25
 iou_threshold: 0.45
-max_number_boxes: 300
+max_number_boxes: 50
 trt_cache_path: models/trt_engines
 output_format: auto
 ```
@@ -77,7 +77,7 @@ device: gpu
 provider: auto
 conf_threshold: 0.5
 iou_threshold: 0.45
-max_number_boxes: 300
+max_number_boxes: 50
 trt_cache_path: models/trt_engines
 ```
 

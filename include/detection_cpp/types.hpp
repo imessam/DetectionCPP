@@ -30,7 +30,7 @@ struct Timings {
 struct InferenceParams {
   float conf_threshold{0.25F};
   float iou_threshold{0.45F};
-  int max_number_boxes{300};
+  int max_number_boxes{50};
 };
 
 /**

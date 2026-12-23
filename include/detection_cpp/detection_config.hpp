@@ -26,13 +26,14 @@ struct DetectionConfig : public BaseConfig {
   static constexpr const char *KEY_CONF_THRESHOLD = "conf_threshold";
   static constexpr const char *KEY_IOU_THRESHOLD = "iou_threshold";
   static constexpr const char *KEY_MAX_BOXES = "max_number_boxes";
+  static constexpr const char *KEY_MAX_DETECTIONS = "max_detections";
   static constexpr const char *KEY_TRT_CACHE_PATH = "trt_cache_path";
 
   static constexpr const char *DEFAULT_DEVICE = "gpu";
   static constexpr const char *DEFAULT_PROVIDER = "auto";
   static constexpr float DEFAULT_CONF_THRESHOLD = 0.25F;
   static constexpr float DEFAULT_IOU_THRESHOLD = 0.45F;
-  static constexpr int DEFAULT_MAX_BOXES = 300;
+  static constexpr int DEFAULT_MAX_BOXES = 50;
 
   enum class BACKEND : std::uint8_t { YOLO, RFDETR };
 
@@ -108,7 +109,18 @@ struct DetectionConfig : public BaseConfig {
                            std::to_string(DEFAULT_IOU_THRESHOLD)));
   }
   [[nodiscard]] auto maxNumberBoxes() const -> int {
-    return std::stoi(param(KEY_MAX_BOXES, std::to_string(DEFAULT_MAX_BOXES)));
+    const std::string default_str = std::to_string(DEFAULT_MAX_BOXES);
+    const std::string boxes_str = param(KEY_MAX_BOXES, default_str);
+    if (extra_params.contains(KEY_MAX_DETECTIONS)) {
+      const std::string dets_str = extraParam(KEY_MAX_DETECTIONS);
+      if (!dets_str.empty() && boxes_str == default_str) {
+        return std::stoi(dets_str);
+      }
+    }
+    return std::stoi(boxes_str);
+  }
+  [[nodiscard]] auto maxDetections() const -> int {
+    return maxNumberBoxes();
   }
   [[nodiscard]] auto trtCachePath() const -> std::string {
     return param(KEY_TRT_CACHE_PATH);
@@ -153,7 +165,7 @@ struct DetectionConfig : public BaseConfig {
           "DetectionConfig: invalid numeric 'iou_threshold'");
     }
     try {
-      max_boxes = maxNumberBoxes();
+      max_boxes = std::stoi(param(KEY_MAX_BOXES, std::to_string(DEFAULT_MAX_BOXES)));
     } catch (const std::exception &) {
       throw std::invalid_argument(
           "DetectionConfig: invalid integer 'max_number_boxes'");
@@ -170,6 +182,23 @@ struct DetectionConfig : public BaseConfig {
     if (max_boxes <= 0) {
       throw std::invalid_argument(
           "DetectionConfig: 'max_number_boxes' must be > 0");
+    }
+
+    if (extra_params.contains(KEY_MAX_DETECTIONS)) {
+      const std::string dets_str = extraParam(KEY_MAX_DETECTIONS);
+      if (!dets_str.empty()) {
+        int max_dets = 0;
+        try {
+          max_dets = std::stoi(dets_str);
+        } catch (const std::exception &) {
+          throw std::invalid_argument(
+              "DetectionConfig: invalid integer 'max_detections'");
+        }
+        if (max_dets <= 0) {
+          throw std::invalid_argument(
+              "DetectionConfig: 'max_detections' must be > 0");
+        }
+      }
     }
   }
 };
