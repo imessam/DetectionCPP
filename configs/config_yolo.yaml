@@ -1,0 +1,10 @@
+backend: yolo
+model_path: models/onnx/yolo11n.onnx
+labels_path: configs/coco.names
+device: gpu
+provider: auto
+conf_threshold: 0.25
+iou_threshold: 0.45
+max_number_boxes: 50
+trt_cache_path: models/trt_engines
+output_format: auto

@@ -1,68 +1,28 @@
-# Prerequisites
-*.d
+# Models & engines
+*.onnx
+*.pth
+*.pt
+*.engine
+models/onnx/*
+models/trt_engines/*
+!models/onnx/.gitkeep
+!models/trt_engines/.gitkeep
 
-# Compiled Object files
-*.slo
-*.lo
-*.o
-*.obj
+# Outputs & benchmark artifacts
+output/*
+!output/.gitkeep
+*.mp4
+*.json
+benchmarks/results/*.json
+!benchmarks/results/results.md
 
-# Precompiled Headers
-*.gch
-*.pch
-
-# Linker files
-*.ilk
-
-# Debugger Files
-*.pdb
-
-# Compiled Dynamic libraries
-*.so
-*.dylib
-*.dll
-*.so.*
-
-# Fortran module files
-*.mod
-*.smod
-
-# Compiled Static libraries
-*.lai
-*.la
-*.a
-*.lib
-
-# Executables
-*.exe
-*.out
-*.app
-
-# Build directories
-[Bb]uild/
-[Bb]uild-*/
-cmake-build-*/
-
-# CMake generated files
-CMakeFiles/
-CMakeCache.txt
-cmake_install.cmake
-Makefile
-install_manifest.txt
-compile_commands.json
-
-# Temporary files
-*.tmp
-*.log
-*.bak
-*.swp
-
-# vcpkg
-vcpkg_installed/
-
-# debug information files
-*.dwo
-
-# test output & cache
-Testing/
+# Build & docs artifacts
+build/
+site/
+libs/onnx/
 .cache/
+.vscode/
+__pycache__/
+.pytest_cache/
+*.pyc
+*.tgz

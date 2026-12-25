@@ -1,0 +1,9 @@
+backend: rfdetr
+model_path: models/onnx/rf-detr-nano.onnx
+labels_path: ""
+device: gpu
+provider: auto
+conf_threshold: 0.5
+iou_threshold: 0.45
+max_number_boxes: 50
+trt_cache_path: models/trt_engines

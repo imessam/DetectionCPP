@@ -1,0 +1,12 @@
+[submodule "libs/YOLO-ONNX"]
+	path = libs/YOLO-ONNX
+	url = https://github.com/imessam/YOLO-ONNX.git
+	branch = feat/rfdetr-arch-refactor
+[submodule "libs/RF-DETR-ONNX"]
+	path = libs/RF-DETR-ONNX
+	url = https://github.com/imessam/RF-DETR-ONNX.git
+	branch = feat/unified-dev-and-new-models
+[submodule "libs/Config"]
+	path = libs/Config
+	url = https://github.com/imessam/Config.git
+	branch = feat/initial-config
