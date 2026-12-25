@@ -2,14 +2,13 @@
 
 ## Unreleased (`feat/unified-detector-factory`)
 
-> Unifies `YOLO-ONNX` and `RF-DETR-ONNX` into a single C++20 library behind `OnnxRuntimeSession`, `BaseOnnxDetector`, `DetectorFactory`, YAML configuration (`libs/Config`), and `DET_BACKEND=yolo|rfdetr` selection.
+> Unifies `YOLO-ONNX` and `RF-DETR-ONNX` as git submodules behind `ObjectDetectionBase` (`ObjectDetectionYolo`, `ObjectDetectionRfdetr`), `DetectorFactory`, YAML configuration (`ComputerVision-core`), and `DET_BACKEND=yolo|rfdetr` selection—with zero re-implemented detector code.
 
 ### Architecture & Unified Backends
 
-- **refactor:** migrated `libs/DetectionData`, `libs/Config`, `Logger` adapter, and `OnnxRuntimeSession` onto the shared `imessam/ComputerVision-core` git submodule (`libs/ComputerVision-core`), refactored CMake to match `Template_cpp_python` (only `ENABLE_TESTS` option, per-target `cxx_std_20`, root `.clang-tidy`), and updated GitHub Actions CI with recursive submodule checkout, `clang-tidy`, and strict MkDocs build
-- **feat:** introduce `IDetector` abstract interface and Template Method `BaseOnnxDetector` owning shared ONNX Runtime lifecycle, timings, class names, and thread-safe per-call `PreprocessContext`
-- **feat:** implement `DetectorYolo` (`include/detection_cpp/detector_yolo.hpp`, `src/detector_yolo.cpp`) supporting standard NMS (`[1, 4+C, N]` / `[1, N, 4+C]`) and end-to-end NMS-free (`[1, N, 6]`) YOLO outputs with float-accurate un-letterboxing
-- **feat:** implement `DetectorRfdetr` (`include/detection_cpp/detector_rfdetr.hpp`, `src/detector_rfdetr.cpp`) supporting ImageNet normalization, 200/300-query detection heads, and optional instance segmentation `Mask` outputs
+- **refactor:** added `libs/YOLO-ONNX` (`feat/rfdetr-arch-refactor`) and `libs/RF-DETR-ONNX` (`feat/unified-dev-and-new-models`) as git submodules, linked privately into `detection_cpp` to avoid header collisions while sharing a single `ComputerVision-core` build (`cv_core::detection_data`, `cv_core::config`, `cv_core::logger`, `cv_core::onnx_runtime`)
+- **refactor:** replaced `IDetector` / `BaseOnnxDetector` / duplicated `DetectorYolo` & `DetectorRfdetr` implementations with `ObjectDetectionBase` (`object_detection_base.{hpp,cpp}`) and thin adapters `ObjectDetectionYolo` (`object_detection_yolo.{hpp,cpp}`) and `ObjectDetectionRfdetr` (`object_detection_rfdetr.{hpp,cpp}`) delegating directly to `yolo::YOLOModel` and `rfdetr::RFDETRModel`
+- **refactor:** removed duplicated `PreprocessContext`, `letterBox`, `scaleBoxFromLetterbox`, `nmsBoxes`, `boxCxcywhToXyxyn`, and `boxCxcywhToXywh` from `DetectionCPP` (now provided solely by the submodules)
 - **feat:** add registration-based `DetectorFactory` (`create`, `createFromYaml`, `createFromEnv`, `registerBackend`, `registeredBackends`) with static-init-safe built-in registration for `"yolo"` and `"rfdetr"`
 - **feat:** share a hardened `OnnxRuntimeSession` with process-wide `Ort::Env`, `Provider` enum (`AUTO`, `TensorRT`, `CUDA`, `CPU`), TensorRT FP16 engine caching (`trt_cache_path`), dynamic-shape safe warmup, and full IEEE-754 FP16 conversion via `cv::convertFp16`
 

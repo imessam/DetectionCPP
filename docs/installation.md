@@ -9,14 +9,17 @@
 - **ONNX Runtime**: v1.17+ C++ SDK (CPU or GPU/TensorRT build)
 - **GoogleTest** *(optional, for `ENABLE_TESTS=ON`)*: system `libgtest-dev` preferred, automatic `FetchContent` fallback
 
-## Build & Test
+## Clone & Build
+
+Clone recursively so `libs/ComputerVision-core`, `libs/YOLO-ONNX`, and `libs/RF-DETR-ONNX` are initialized:
 
 ```bash
+git clone --recursive https://github.com/imessam/DetectionCPP.git
+cd DetectionCPP
+
 cmake -B build \
   -DCMAKE_BUILD_TYPE=Release \
   -DENABLE_TESTS=ON \
-  -DENABLE_EXAMPLES=ON \
-  -DENABLE_BENCHMARKS=ON \
   -DONNXRUNTIME_ROOT_DIR=/path/to/onnxruntime
 
 cmake --build build -j$(nproc)
@@ -28,16 +31,11 @@ ctest --test-dir build --output-on-failure
 | Option | Default | Description |
 | :--- | :--- | :--- |
 | `ENABLE_TESTS` | `OFF` | Build GTest suites (`test_config`, `test_utils`, `test_factory`, `test_detectors`) |
-| `ENABLE_EXAMPLES` | `ON` | Build `detection_image_inference`, `detection_video_inference`, and `detection_demo` |
-| `ENABLE_BENCHMARKS` | `ON` | Build `detection_benchmark` |
-| `USE_EXTERNAL_LOGGER` | `ON` | Use installed `imessam/Logger` if found via `find_package(Logger QUIET)` |
-| `FETCH_EXTERNAL_LOGGER` | `OFF` | Fetch `imessam/Logger` via `FetchContent` when not installed |
-| `ENABLE_CLANG_TIDY` | `OFF` | Enable opt-in `clang-tidy` checks (never runs `--fix`) |
-| `ONNXRUNTIME_ROOT_DIR` | auto | Path to ONNX Runtime SDK |
+| `ONNXRUNTIME_ROOT_DIR` | auto | Path to ONNX Runtime SDK (also reads `ORT_ROOT`) |
 
 ## Staging Models
 
 No model binaries are tracked in git. Copy or export ONNX models into `models/onnx/` (gitignored):
 
-- `models/onnx/yolo11n.onnx` (export from `YOLO-ONNX` via `tools/export_yolo.py`)
-- `models/onnx/rf-detr-nano.onnx` (and optional `rf-detr-small.onnx`, etc. from `RF-DETR-ONNX`)
+- `models/onnx/yolo11n.onnx` (export from `libs/YOLO-ONNX/tools/export_yolo.py`)
+- `models/onnx/rf-detr-nano.onnx` (and optional `rf-detr-small.onnx`, etc. from `libs/RF-DETR-ONNX/tools/export.py`)

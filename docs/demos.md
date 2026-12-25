@@ -1,6 +1,6 @@
 # Demos
 
-`DetectionCPP` ships a unified demo binary (`detection_demo`) and helper script (`demos/run_demo.sh`) that showcase switching between `DetectorYolo` and `DetectorRfdetr` using `DET_BACKEND`.
+`DetectionCPP` ships a unified demo binary (`detection_demo`) and helper script (`demos/run_demo.sh`) that showcase switching between `ObjectDetectionYolo` and `ObjectDetectionRfdetr` using `DET_BACKEND`.
 
 | YOLO11n (`DET_BACKEND=yolo`) | RF-DETR Nano (`DET_BACKEND=rfdetr`) |
 | :---: | :---: |

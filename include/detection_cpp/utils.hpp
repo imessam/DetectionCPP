@@ -2,7 +2,6 @@
 
 #include "cv_core/onnx_types.hpp"
 #include "detection.h"
-#include "detection_cpp/types.hpp"
 #include <opencv2/opencv.hpp>
 #include <string>
 #include <vector>
@@ -11,22 +10,6 @@ namespace detection_cpp {
 
 using cv_core::shape_to_string;
 using cv_core::tensor_type_to_string;
-
-void letterBox(const cv::Mat &image, cv::Mat &out_image,
-               const cv::Size &target_size, PreprocessContext &ctx,
-               const cv::Scalar &pad_color = cv::Scalar(114, 114, 114));
-
-[[nodiscard]] auto scaleBoxFromLetterbox(float box_x1, float box_y1,
-                                         float box_x2, float box_y2,
-                                         const PreprocessContext &ctx)
-    -> cv::Rect2f;
-
-void nmsBoxes(const std::vector<cv::Rect2f> &boxes,
-              const std::vector<float> &scores, float score_threshold,
-              float iou_threshold, std::vector<int> &indices);
-
-void boxCxcywhToXyxyn(const cv::Mat &boxes, cv::Mat &output);
-void boxCxcywhToXywh(const cv::Mat &boxes, cv::Mat &output);
 
 [[nodiscard]] auto loadClassNames(const std::string &path)
     -> std::vector<std::string>;

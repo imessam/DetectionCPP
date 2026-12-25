@@ -1,7 +1,7 @@
 #include "detection_cpp/detector_factory.hpp"
 #include "config_loader.h"
-#include "detection_cpp/detector_rfdetr.hpp"
-#include "detection_cpp/detector_yolo.hpp"
+#include "detection_cpp/object_detection_rfdetr.hpp"
+#include "detection_cpp/object_detection_yolo.hpp"
 #include <algorithm>
 #include <cctype>
 #include <filesystem>
@@ -30,12 +30,16 @@ auto registry() -> std::map<std::string, DetectorFactory::CreatorFn> & {
   static std::map<std::string, DetectorFactory::CreatorFn> map =
       []() -> std::map<std::string, DetectorFactory::CreatorFn> {
     std::map<std::string, DetectorFactory::CreatorFn> init;
-    init.emplace("yolo", [](const DetectionConfig &cfg) -> std::unique_ptr<IDetector> {
-      return std::make_unique<DetectorYolo>(cfg);
-    });
-    init.emplace("rfdetr", [](const DetectionConfig &cfg) -> std::unique_ptr<IDetector> {
-      return std::make_unique<DetectorRfdetr>(cfg);
-    });
+    init.emplace(
+        "yolo",
+        [](const DetectionConfig &cfg) -> std::unique_ptr<ObjectDetectionBase> {
+          return std::make_unique<ObjectDetectionYolo>(cfg);
+        });
+    init.emplace(
+        "rfdetr",
+        [](const DetectionConfig &cfg) -> std::unique_ptr<ObjectDetectionBase> {
+          return std::make_unique<ObjectDetectionRfdetr>(cfg);
+        });
     return init;
   }();
   return map;
@@ -78,7 +82,7 @@ auto DetectorFactory::registeredBackends() -> std::vector<std::string> {
 }
 
 auto DetectorFactory::create(const DetectionConfig &config)
-    -> std::unique_ptr<IDetector> {
+    -> std::unique_ptr<ObjectDetectionBase> {
   config.validate();
   const std::string backend_name = toLower(config.getBackendName());
 
@@ -96,7 +100,7 @@ auto DetectorFactory::create(const DetectionConfig &config)
 }
 
 auto DetectorFactory::createFromYaml(const std::string &yaml_path)
-    -> std::unique_ptr<IDetector> {
+    -> std::unique_ptr<ObjectDetectionBase> {
   if (!std::filesystem::exists(yaml_path)) {
     throw std::runtime_error("DetectorFactory: YAML config file not found: " +
                              yaml_path);
@@ -120,7 +124,7 @@ auto DetectorFactory::createFromYaml(const std::string &yaml_path)
 }
 
 auto DetectorFactory::createFromEnv(const std::string &config_dir)
-    -> std::unique_ptr<IDetector> {
+    -> std::unique_ptr<ObjectDetectionBase> {
   DetectionConfig config;
   if (!config_dir.empty()) {
     config.config_dir = config_dir;

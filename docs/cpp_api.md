@@ -1,32 +1,38 @@
 # C++ API Reference
 
-All public classes and helpers live in the `detection_cpp` namespace, returning shared `detectiondata::Detection` objects from `libs/DetectionData`.
+All public classes and helpers live in the `detection_cpp` namespace, returning shared `detectiondata::Detection` objects from `ComputerVision-core`.
 
 ---
 
-## `IDetector`
+## `ObjectDetectionBase`
 
-**Header:** `include/detection_cpp/idetector.hpp`
+**Header:** `include/detection_cpp/object_detection_base.hpp`
 
 ```cpp
-class IDetector {
+class ObjectDetectionBase {
 public:
-  virtual ~IDetector() = default;
+  explicit ObjectDetectionBase(const DetectionConfig &config,
+                               std::string backend_name);
+  explicit ObjectDetectionBase(std::string backend_name,
+                               InferenceParams default_params = {},
+                               std::vector<std::string> class_names = {});
+  virtual ~ObjectDetectionBase() = default;
+
   virtual void warmup() = 0;
 
-  virtual void predict(const cv::Mat &image,
-                       std::vector<detectiondata::Detection> &detections,
-                       Timings &timings) const = 0;
+  void predict(const cv::Mat &image,
+               std::vector<detectiondata::Detection> &detections,
+               Timings &timings) const;
 
   virtual void predict(const cv::Mat &image,
                        std::vector<detectiondata::Detection> &detections,
                        Timings &timings,
                        const InferenceParams &params) const = 0;
 
-  [[nodiscard]] virtual auto backendName() const -> std::string = 0;
   [[nodiscard]] virtual auto activeProvider() const -> std::string = 0;
-  [[nodiscard]] virtual auto classNames() const -> const std::vector<std::string> & = 0;
-  [[nodiscard]] virtual auto defaultParams() const -> InferenceParams = 0;
+  [[nodiscard]] auto backendName() const -> std::string;
+  [[nodiscard]] auto classNames() const -> const std::vector<std::string> &;
+  [[nodiscard]] auto defaultParams() const -> InferenceParams;
 };
 ```
 
@@ -39,57 +45,44 @@ public:
 ```cpp
 class DetectorFactory {
 public:
-  using CreatorFn =
-      std::function<std::unique_ptr<IDetector>(const DetectionConfig &)>;
+  using CreatorFn = std::function<std::unique_ptr<ObjectDetectionBase>(
+      const DetectionConfig &)>;
 
   static void registerBackend(const std::string &name, CreatorFn creator);
   [[nodiscard]] static auto registeredBackends() -> std::vector<std::string>;
-  [[nodiscard]] static auto create(const DetectionConfig &config) -> std::unique_ptr<IDetector>;
-  [[nodiscard]] static auto createFromYaml(const std::string &yaml_path) -> std::unique_ptr<IDetector>;
-  [[nodiscard]] static auto createFromEnv(const std::string &config_dir = "") -> std::unique_ptr<IDetector>;
+  [[nodiscard]] static auto create(const DetectionConfig &config)
+      -> std::unique_ptr<ObjectDetectionBase>;
+  [[nodiscard]] static auto createFromYaml(const std::string &yaml_path)
+      -> std::unique_ptr<ObjectDetectionBase>;
+  [[nodiscard]] static auto createFromEnv(const std::string &config_dir = "")
+      -> std::unique_ptr<ObjectDetectionBase>;
 };
 ```
 
-Built-in backends `"yolo"` (`DetectorYolo`) and `"rfdetr"` (`DetectorRfdetr`) are registered lazily on first access to avoid static initialization order hazards.
+Built-in backends `"yolo"` (`ObjectDetectionYolo`) and `"rfdetr"` (`ObjectDetectionRfdetr`) are registered lazily on first access to avoid static initialization order hazards.
 
 ---
 
-## `BaseOnnxDetector`
+## Concrete Adapters
 
-**Header:** `include/detection_cpp/base_onnx_detector.hpp`
+### `ObjectDetectionYolo`
 
-Template Method base class implementing `IDetector`. Subclasses only override:
+**Header:** `include/detection_cpp/object_detection_yolo.hpp`
 
-- `preprocess(const cv::Mat &image, cv::Mat &input_tensor, PreprocessContext &ctx) const`
-- `postprocess(const std::vector<cv::Mat> &outputs, const PreprocessContext &ctx, const InferenceParams &params, std::vector<detectiondata::Detection> &detections) const`
+Thin `final` subclass of `ObjectDetectionBase` owning a `std::unique_ptr<yolo::YOLOModel>` from `libs/YOLO-ONNX`. Supports standard NMS (`[1, 4+C, N]`, `[1, N, 4+C]`) and end-to-end NMS-free (`[1, N, 6]`) via YAML extra key `output_format` (`auto`, `nms`, `end2end`).
 
----
+### `ObjectDetectionRfdetr`
 
-## Concrete Backends
+**Header:** `include/detection_cpp/object_detection_rfdetr.hpp`
 
-### `DetectorYolo`
-
-**Header:** `include/detection_cpp/detector_yolo.hpp`
-
-- Supports `YoloOutputFormat::{AUTO, NMS, END2END}`.
-- Standard NMS: `[1, 4+C, N]` and `[1, N, 4+C]` (YOLOv8 / YOLO11 / YOLO12).
-- End-to-end NMS-free: `[1, N, 6]` (YOLOv10 / YOLO26).
-- Reads optional YAML extra key `output_format` (`auto`, `nms`, `end2end`).
-
-### `DetectorRfdetr`
-
-**Header:** `include/detection_cpp/detector_rfdetr.hpp`
-
-- ImageNet normalization (`mean={0.485, 0.456, 0.406}`, `std={0.229, 0.224, 0.225}`).
-- Named output lookup (`dets`/`boxes`, `labels`/`logits`, `masks`) with positional fallback.
-- Populates `detectiondata::Detection::mask` for segmentation models.
+Thin `final` subclass of `ObjectDetectionBase` owning a `std::unique_ptr<rfdetr::RFDETRModel>` from `libs/RF-DETR-ONNX`. Supports 200/300-query detection heads and optional instance segmentation `Mask` outputs.
 
 ---
 
 ## Supporting Types (`types.hpp`)
 
 ```cpp
-enum class Provider : std::uint8_t { AUTO, TensorRT, CUDA, CPU };
+using cv_core::Provider;
 
 struct Timings {
   float preprocess{0.0F};

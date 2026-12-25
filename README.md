@@ -4,7 +4,7 @@
 [![ONNX Runtime](https://img.shields.io/badge/ONNX%20Runtime-1.17%2B-005CED.svg)](https://onnxruntime.ai/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green.svg)](LICENSE)
 
-Unified **C++20** object detection library merging **YOLO** (YOLOv8/11/12 NMS and YOLOv10/26 NMS-free) and **RF-DETR** (detection & instance segmentation) behind a shared `OnnxRuntimeSession`, Template Method `BaseOnnxDetector`, registration-based `DetectorFactory`, YAML configuration (`libs/Config`), and `DET_BACKEND=yolo|rfdetr` environment selection.
+Unified **C++20** object detection library wrapping [`YOLO-ONNX`](https://github.com/imessam/YOLO-ONNX) and [`RF-DETR-ONNX`](https://github.com/imessam/RF-DETR-ONNX) as git submodules behind a common `ObjectDetectionBase` hierarchy (`ObjectDetectionYolo`, `ObjectDetectionRfdetr`), registration-based `DetectorFactory`, YAML configuration (`ComputerVision-core`), and `DET_BACKEND=yolo|rfdetr` environment selection—with **zero re-implemented inference code**.
 
 | YOLO11n (`DET_BACKEND=yolo`) | RF-DETR Nano (`DET_BACKEND=rfdetr`) |
 | :---: | :---: |
@@ -16,15 +16,15 @@ Unified **C++20** object detection library merging **YOLO** (YOLOv8/11/12 NMS an
 
 ```mermaid
 flowchart TD
-    YAML["YAML / DET_BACKEND"] --> Config["DetectionConfig (libs/Config)"]
+    YAML["YAML / DET_BACKEND"] --> Config["DetectionConfig (ComputerVision-core)"]
     Config --> Factory["DetectorFactory"]
-    Factory --> IDetector["IDetector"]
-    IDetector --> Base["BaseOnnxDetector (Template Method)"]
-    Base --> ORT["Shared OnnxRuntimeSession (FP32 / FP16 / TRT)"]
-    Base --> Yolo["DetectorYolo (detector_yolo.{hpp,cpp})"]
-    Base --> Rfdetr["DetectorRfdetr (detector_rfdetr.{hpp,cpp})"]
-    Yolo --> Out["detectiondata::Detection (libs/DetectionData)"]
-    Rfdetr --> Out
+    Factory --> Base["ObjectDetectionBase"]
+    Base --> Yolo["ObjectDetectionYolo"]
+    Base --> Rfdetr["ObjectDetectionRfdetr"]
+    Yolo --> YoloSub["yolo::YOLOModel (libs/YOLO-ONNX submodule)"]
+    Rfdetr --> RfSub["rfdetr::RFDETRModel (libs/RF-DETR-ONNX submodule)"]
+    YoloSub --> Core["ComputerVision-core (built ONCE)<br/>OnnxRuntimeSession | DetectionData | Logger"]
+    RfSub --> Core
 ```
 
 ---

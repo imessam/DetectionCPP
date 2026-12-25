@@ -2,12 +2,10 @@
 #include "cv_core/logger.hpp"
 #include "detection_cv.hpp"
 #include <algorithm>
-#include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
-#include <span>
 #include <sstream>
 #include <stdexcept>
 #include <utility>
@@ -23,77 +21,6 @@ public:
     return {static_cast<double>(hash & BYTE_MASK),
             static_cast<double>((hash >> GREEN_SHIFT) & BYTE_MASK),
             static_cast<double>((hash >> RED_SHIFT) & BYTE_MASK)};
-  }
-
-  static void letterBox(const cv::Mat &image, cv::Mat &out_image,
-                        const cv::Size &target_size, PreprocessContext &ctx,
-                        const cv::Scalar &pad_color) {
-    const auto orig_w = static_cast<float>(image.cols);
-    const auto orig_h = static_cast<float>(image.rows);
-    const auto target_w = static_cast<float>(target_size.width);
-    const auto target_h = static_cast<float>(target_size.height);
-
-    const float ratio = std::min(target_h / orig_h, target_w / orig_w);
-    const int new_unpad_w = static_cast<int>(std::round(orig_w * ratio));
-    const int new_unpad_h = static_cast<int>(std::round(orig_h * ratio));
-
-    const float pad_w = (target_w - static_cast<float>(new_unpad_w)) * HALF;
-    const float pad_h = (target_h - static_cast<float>(new_unpad_h)) * HALF;
-
-    cv::Mat resized;
-    if (image.cols != new_unpad_w || image.rows != new_unpad_h) {
-      cv::resize(image, resized, cv::Size(new_unpad_w, new_unpad_h), 0, 0,
-                 cv::INTER_LINEAR);
-    } else {
-      resized = image;
-    }
-
-    const int top = static_cast<int>(std::round(pad_h - LETTERBOX_ROUND_MARGIN));
-    int bottom = static_cast<int>(std::round(pad_h + LETTERBOX_ROUND_MARGIN));
-    const int left = static_cast<int>(std::round(pad_w - LETTERBOX_ROUND_MARGIN));
-    int right = static_cast<int>(std::round(pad_w + LETTERBOX_ROUND_MARGIN));
-
-    bottom += target_size.height - (new_unpad_h + top + bottom);
-    right += target_size.width - (new_unpad_w + left + right);
-
-    cv::copyMakeBorder(resized, out_image, top, bottom, left, right,
-                       cv::BORDER_CONSTANT, pad_color);
-
-    ctx.origin_width = image.cols;
-    ctx.origin_height = image.rows;
-    ctx.ratio = ratio;
-    ctx.pad_x = (target_w - (orig_w * ratio)) * HALF;
-    ctx.pad_y = (target_h - (orig_h * ratio)) * HALF;
-    ctx.input_width = target_size.width;
-    ctx.input_height = target_size.height;
-  }
-
-  static void convertCxcywhToXyxyn(const cv::Mat &boxes, cv::Mat &output) {
-    CV_Assert(boxes.type() == CV_32F && std::cmp_equal(boxes.cols, BOX_COORDS));
-    output.create(boxes.size(), boxes.type());
-    for (int row = 0; row < boxes.rows; ++row) {
-      const std::span<const float> src(boxes.ptr<float>(row), BOX_COORDS);
-      const std::span<float> dst(output.ptr<float>(row), BOX_COORDS);
-      const float half_w = src[2] * HALF;
-      const float half_h = src[3] * HALF;
-      dst[0] = src[0] - half_w;
-      dst[1] = src[1] - half_h;
-      dst[2] = src[0] + half_w;
-      dst[3] = src[1] + half_h;
-    }
-  }
-
-  static void convertCxcywhToXywh(const cv::Mat &boxes, cv::Mat &output) {
-    CV_Assert(boxes.type() == CV_32F && std::cmp_equal(boxes.cols, BOX_COORDS));
-    output.create(boxes.size(), boxes.type());
-    for (int row = 0; row < boxes.rows; ++row) {
-      const std::span<const float> src(boxes.ptr<float>(row), BOX_COORDS);
-      const std::span<float> dst(output.ptr<float>(row), BOX_COORDS);
-      dst[0] = src[0] - (src[2] * HALF);
-      dst[1] = src[1] - (src[3] * HALF);
-      dst[2] = src[2];
-      dst[3] = src[3];
-    }
   }
 
   static void drawDetections(
@@ -167,9 +94,6 @@ public:
   }
 
 private:
-  static constexpr float HALF = 0.5F;
-  static constexpr float LETTERBOX_ROUND_MARGIN = 0.1F;
-  static constexpr size_t BOX_COORDS = 4U;
   static constexpr uint32_t KNUTH_HASH_PRIME = 2654435761U;
   static constexpr uint32_t BYTE_MASK = 0xFFU;
   static constexpr uint32_t GREEN_SHIFT = 8U;
@@ -188,103 +112,6 @@ private:
 };
 
 } // namespace
-
-void letterBox(const cv::Mat &image, cv::Mat &out_image,
-               const cv::Size &target_size, PreprocessContext &ctx,
-               const cv::Scalar &pad_color) {
-  UtilsDetail::letterBox(image, out_image, target_size, ctx, pad_color);
-}
-
-auto scaleBoxFromLetterbox(float box_x1, float box_y1, float box_x2,
-                           float box_y2, const PreprocessContext &ctx)
-    -> cv::Rect2f {
-  const float inv_ratio = ctx.ratio > 0.0F ? (1.0F / ctx.ratio) : 1.0F;
-  const auto max_w = static_cast<float>(ctx.origin_width);
-  const auto max_h = static_cast<float>(ctx.origin_height);
-
-  const float sx1 = std::clamp((box_x1 - ctx.pad_x) * inv_ratio, 0.0F, max_w);
-  const float sy1 = std::clamp((box_y1 - ctx.pad_y) * inv_ratio, 0.0F, max_h);
-  const float sx2 = std::clamp((box_x2 - ctx.pad_x) * inv_ratio, 0.0F, max_w);
-  const float sy2 = std::clamp((box_y2 - ctx.pad_y) * inv_ratio, 0.0F, max_h);
-
-  return {sx1, sy1, std::max(0.0F, sx2 - sx1), std::max(0.0F, sy2 - sy1)};
-}
-
-void nmsBoxes(const std::vector<cv::Rect2f> &boxes,
-              const std::vector<float> &scores, float score_threshold,
-              float iou_threshold, std::vector<int> &indices) {
-  indices.clear();
-  const size_t num_boxes = boxes.size();
-  if (num_boxes == 0 || scores.size() != num_boxes) {
-    return;
-  }
-
-  std::vector<int> sorted;
-  sorted.reserve(num_boxes);
-  for (size_t idx = 0; idx < num_boxes; ++idx) {
-    if (scores[idx] > score_threshold) {
-      sorted.push_back(static_cast<int>(idx));
-    }
-  }
-  if (sorted.empty()) {
-    return;
-  }
-
-  std::ranges::sort(sorted, [&scores](int lhs, int rhs) -> bool {
-    return scores[lhs] > scores[rhs];
-  });
-
-  std::vector<float> areas(num_boxes, 0.0F);
-  for (size_t idx = 0; idx < num_boxes; ++idx) {
-    areas[idx] =
-        std::max(0.0F, boxes[idx].width) * std::max(0.0F, boxes[idx].height);
-  }
-
-  std::vector<uint8_t> suppressed(num_boxes, 0);
-  for (size_t outer = 0; outer < sorted.size(); ++outer) {
-    const int curr = sorted[outer];
-    if (suppressed[curr] != 0) {
-      continue;
-    }
-    indices.push_back(curr);
-
-    const auto &box_a = boxes[curr];
-    const float x1_max = box_a.x;
-    const float y1_max = box_a.y;
-    const float x2_max = box_a.x + box_a.width;
-    const float y2_max = box_a.y + box_a.height;
-    const float area1 = areas[curr];
-
-    for (size_t inner = outer + 1; inner < sorted.size(); ++inner) {
-      const int cand = sorted[inner];
-      if (suppressed[cand] != 0) {
-        continue;
-      }
-      const auto &box_b = boxes[cand];
-      const float inter_w =
-          std::min(x2_max, box_b.x + box_b.width) - std::max(x1_max, box_b.x);
-      const float inter_h =
-          std::min(y2_max, box_b.y + box_b.height) - std::max(y1_max, box_b.y);
-      if (inter_w <= 0.0F || inter_h <= 0.0F) {
-        continue;
-      }
-      const float inter = inter_w * inter_h;
-      const float union_area = area1 + areas[cand] - inter;
-      const float iou = union_area > 0.0F ? (inter / union_area) : 0.0F;
-      if (iou > iou_threshold) {
-        suppressed[cand] = 1;
-      }
-    }
-  }
-}
-
-void boxCxcywhToXyxyn(const cv::Mat &boxes, cv::Mat &output) {
-  UtilsDetail::convertCxcywhToXyxyn(boxes, output);
-}
-
-void boxCxcywhToXywh(const cv::Mat &boxes, cv::Mat &output) {
-  UtilsDetail::convertCxcywhToXywh(boxes, output);
-}
 
 auto loadClassNames(const std::string &path) -> std::vector<std::string> {
   std::vector<std::string> names;

@@ -9,35 +9,19 @@ namespace detection_cpp {
 
 namespace {
 
-class DummyDetector final : public IDetector {
+class DummyDetector final : public ObjectDetectionBase {
 public:
-  explicit DummyDetector(const DetectionConfig &cfg) : cfg_(cfg) {}
-  void warmup() override {}
-  void predict(const cv::Mat &, std::vector<detectiondata::Detection> &dets,
-               Timings &) const override {
-    dets.clear();
+  explicit DummyDetector(const DetectionConfig &cfg)
+      : ObjectDetectionBase("dummy_custom", cfg.inferenceParams(), {"widget"}) {
   }
+  void warmup() override {}
   void predict(const cv::Mat &, std::vector<detectiondata::Detection> &dets,
                Timings &, const InferenceParams &) const override {
     dets.clear();
   }
-  [[nodiscard]] auto backendName() const -> std::string override {
-    return "dummy_custom";
-  }
   [[nodiscard]] auto activeProvider() const -> std::string override {
     return "DummyProvider";
   }
-  [[nodiscard]] auto classNames() const
-      -> const std::vector<std::string> & override {
-    return names_;
-  }
-  [[nodiscard]] auto defaultParams() const -> InferenceParams override {
-    return cfg_.inferenceParams();
-  }
-
-private:
-  DetectionConfig cfg_;
-  std::vector<std::string> names_{"widget"};
 };
 
 } // namespace

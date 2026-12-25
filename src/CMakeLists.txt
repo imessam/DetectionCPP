@@ -5,9 +5,9 @@ include(${DETCPP_PROJECT_ROOT}/libs/CMakeLists.txt)
 
 set(DETCPP_SOURCES
   ${CMAKE_CURRENT_LIST_DIR}/utils.cpp
-  ${CMAKE_CURRENT_LIST_DIR}/base_onnx_detector.cpp
-  ${CMAKE_CURRENT_LIST_DIR}/detector_yolo.cpp
-  ${CMAKE_CURRENT_LIST_DIR}/detector_rfdetr.cpp
+  ${CMAKE_CURRENT_LIST_DIR}/object_detection_base.cpp
+  ${CMAKE_CURRENT_LIST_DIR}/object_detection_yolo.cpp
+  ${CMAKE_CURRENT_LIST_DIR}/object_detection_rfdetr.cpp
   ${CMAKE_CURRENT_LIST_DIR}/detector_factory.cpp
 )
 
@@ -25,11 +25,16 @@ if(NOT TARGET detection_cpp)
     $<INSTALL_INTERFACE:include>
   )
 
-  target_link_libraries(detection_cpp PUBLIC ${libs_targets_detection_cpp})
+  target_link_libraries(detection_cpp
+    PUBLIC ${libs_targets_detection_cpp}
+    PRIVATE ${libs_private_targets_detection_cpp}
+  )
 
   if(DETCPP_IS_STANDALONE)
     set(_detcpp_install_targets
       detection_cpp
+      yolo_onnx
+      rfdetr_onnx
       cv_core_detection_data
       cv_core_config
       cv_core_logger

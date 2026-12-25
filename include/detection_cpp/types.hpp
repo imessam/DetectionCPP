@@ -30,20 +30,4 @@ struct InferenceParams {
   int max_number_boxes{50};
 };
 
-/**
- * @brief Per-call geometry context passed from preprocess() to postprocess().
- *
- * Kept strictly local to each predict() call so concurrent calls remain
- * completely thread-safe.
- */
-struct PreprocessContext {
-  int origin_width{0};
-  int origin_height{0};
-  float ratio{1.0F};
-  float pad_x{0.0F};
-  float pad_y{0.0F};
-  int input_width{0};
-  int input_height{0};
-};
-
 } // namespace detection_cpp
