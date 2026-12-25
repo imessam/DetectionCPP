@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.15...3.31)
 
 project(DetectionCPP VERSION 1.0
-                     DESCRIPTION "Unified C++20 Object Detection Library (YOLO + RF-DETR)"
+                     DESCRIPTION "Unified C++23 Object Detection Library (YOLO + RF-DETR)"
                      LANGUAGES CXX)
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)

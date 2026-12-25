@@ -6,6 +6,8 @@
 
 ### Architecture & Unified Backends
 
+- **refactor:** upgraded C++ library and tests to **C++23** (`cxx_std_23`), restored `cmake/common.cmake` (`include_guard(GLOBAL)` + `find_package(OpenCV REQUIRED)` with zero global options/standards), and adopted `std::expected<T, DetectionError>` (`DetectionUtils`, `PredictionResult`, `PrivateTag` `create()` factories), zero throws, zero mutable out-parameters, and zero anonymous namespaces across C++ code
+- **chore:** bumped `libs/Config`, `libs/YOLO-ONNX`, and `libs/RF-DETR-ONNX` submodules to their C++23 refactored commits and cleaned `.clang-tidy` `HeaderFilterRegex`
 - **refactor:** added `libs/Config`, `libs/YOLO-ONNX` (`feat/rfdetr-arch-refactor`), and `libs/RF-DETR-ONNX` (`feat/unified-dev-and-new-models`) as git submodules, linked privately into `detection_cpp` to avoid header collisions while sharing single builds of `detection_data::detection_data`, `config_utils::config_utils`, `Logger::logger`, and `onnx_runtime::onnx_runtime`
 - **refactor:** replaced `IDetector` / `BaseOnnxDetector` / duplicated `DetectorYolo` & `DetectorRfdetr` implementations with `ObjectDetectionBase` (`object_detection_base.{hpp,cpp}`) and thin adapters `ObjectDetectionYolo` (`object_detection_yolo.{hpp,cpp}`) and `ObjectDetectionRfdetr` (`object_detection_rfdetr.{hpp,cpp}`) delegating directly to `yolo::YOLOModel` and `rfdetr::RFDETRModel`
 - **refactor:** removed duplicated `PreprocessContext`, `letterBox`, `scaleBoxFromLetterbox`, `nmsBoxes`, `boxCxcywhToXyxyn`, and `boxCxcywhToXywh` from `DetectionCPP` (now provided solely by the submodules)

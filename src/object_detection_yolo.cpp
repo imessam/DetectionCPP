@@ -1,17 +1,13 @@
 #include "detection_cpp/object_detection_yolo.hpp"
 #include "yolo_model.hpp"
+#include <logger.h>
 #include <memory>
+#include <utility>
 
 namespace detection_cpp {
 
-ObjectDetectionYolo::ObjectDetectionYolo(const DetectionConfig &config)
-    : ObjectDetectionBase(config, BACKEND_NAME) {
-  const auto output_format = yolo::outputFormatFromString(
-      config.extraParam(KEY_OUTPUT_FORMAT, DEFAULT_OUTPUT_FORMAT));
-  model_ = std::make_unique<yolo::YOLOModel>(
-      resolveProjectPath(config.modelPath()), config.device(),
-      config.provider(), config.trtCachePath(), "", output_format);
-}
+ObjectDetectionYolo::ObjectDetectionYolo(PrivateTag /*tag*/)
+    : ObjectDetectionBase(BACKEND_NAME) {}
 
 ObjectDetectionYolo::~ObjectDetectionYolo() = default;
 ObjectDetectionYolo::ObjectDetectionYolo(ObjectDetectionYolo &&) noexcept =
@@ -19,18 +15,72 @@ ObjectDetectionYolo::ObjectDetectionYolo(ObjectDetectionYolo &&) noexcept =
 auto ObjectDetectionYolo::operator=(ObjectDetectionYolo &&) noexcept
     -> ObjectDetectionYolo & = default;
 
-void ObjectDetectionYolo::warmup() { model_->warmup(); }
+auto ObjectDetectionYolo::create(const DetectionConfig &config)
+    -> std::expected<std::unique_ptr<ObjectDetectionYolo>, DetectionError> {
+  auto instance = std::make_unique<ObjectDetectionYolo>(PrivateTag{});
+  if (const auto init_res = instance->initializeBase(config); !init_res) {
+    return std::unexpected(init_res.error());
+  }
+  const auto provider = config.provider();
+  if (!provider) {
+    return std::unexpected(provider.error());
+  }
+  const auto output_format = yolo::YoloUtils::outputFormatFromString(
+      config.extraParam(KEY_OUTPUT_FORMAT, DEFAULT_OUTPUT_FORMAT));
+  if (!output_format) {
+    logger::err(LOG_TAG)
+        << "Invalid YOLO output_format: "
+        << yolo::YoloUtils::errorToString(output_format.error());
+    return std::unexpected(DetectionError::InvalidOutputFormat);
+  }
 
-void ObjectDetectionYolo::predict(
-    const cv::Mat &image, std::vector<detectiondata::Detection> &detections,
-    Timings &timings, const InferenceParams &params) const {
-  yolo::Timings yolo_timings;
-  model_->predict(image, detections, yolo_timings, params.conf_threshold,
-                  params.iou_threshold, params.max_number_boxes);
-  timings.preprocess = yolo_timings.preprocess;
-  timings.ort_run = yolo_timings.ort_run;
-  timings.postprocess = yolo_timings.postprocess;
-  timings.total = yolo_timings.total;
+  auto created = yolo::YOLOModel::create(
+      resolveProjectPath(config.modelPath()), config.device(), *provider,
+      config.trtCachePath(), "", *output_format);
+  if (!created) {
+    logger::err(LOG_TAG) << "Failed to initialize YOLO model: "
+                         << yolo::YoloUtils::errorToString(created.error());
+    return std::unexpected(DetectionError::ModelInitFailed);
+  }
+  instance->model_ = std::move(*created);
+  return instance;
+}
+
+auto ObjectDetectionYolo::warmup() -> std::expected<void, DetectionError> {
+  if (!model_) {
+    return std::unexpected(DetectionError::ModelInitFailed);
+  }
+  if (const auto warm = model_->warmup(); !warm) {
+    logger::err(LOG_TAG) << "YOLO warmup failed: "
+                         << yolo::YoloUtils::errorToString(warm.error());
+    return std::unexpected(DetectionError::WarmupFailed);
+  }
+  return {};
+}
+
+auto ObjectDetectionYolo::predict(const cv::Mat &image,
+                                  const InferenceParams &params) const
+    -> std::expected<PredictionResult, DetectionError> {
+  if (!model_) {
+    return std::unexpected(DetectionError::ModelInitFailed);
+  }
+  auto res = model_->predict(image, params.conf_threshold, params.iou_threshold,
+                             params.max_number_boxes);
+  if (!res) {
+    logger::err(LOG_TAG) << "YOLO inference failed: "
+                         << yolo::YoloUtils::errorToString(res.error());
+    if (res.error() == yolo::YoloError::EmptyImage) {
+      return std::unexpected(DetectionError::EmptyImage);
+    }
+    return std::unexpected(DetectionError::InferenceFailed);
+  }
+  PredictionResult out;
+  out.detections = std::move(res->detections);
+  out.timings.preprocess = res->timings.preprocess;
+  out.timings.ort_run = res->timings.ort_run;
+  out.timings.postprocess = res->timings.postprocess;
+  out.timings.total = res->timings.total;
+  return out;
 }
 
 auto ObjectDetectionYolo::activeProvider() const -> std::string {

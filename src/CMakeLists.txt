@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.15...3.31)
 
 get_filename_component(DETCPP_PROJECT_ROOT "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+include(${DETCPP_PROJECT_ROOT}/cmake/common.cmake)
 include(${DETCPP_PROJECT_ROOT}/libs/CMakeLists.txt)
 
 set(DETCPP_SOURCES
@@ -14,7 +15,7 @@ set(DETCPP_SOURCES
 if(NOT TARGET detection_cpp)
   add_library(detection_cpp STATIC ${DETCPP_SOURCES})
 
-  target_compile_features(detection_cpp PUBLIC cxx_std_20)
+  target_compile_features(detection_cpp PUBLIC cxx_std_23)
 
   target_compile_definitions(detection_cpp PUBLIC
     "SOURCE_ROOT_DETECTION=${DETCPP_PROJECT_ROOT}"

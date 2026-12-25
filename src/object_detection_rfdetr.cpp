@@ -1,15 +1,13 @@
 #include "detection_cpp/object_detection_rfdetr.hpp"
 #include "rfdetr_model.hpp"
+#include <logger.h>
 #include <memory>
+#include <utility>
 
 namespace detection_cpp {
 
-ObjectDetectionRfdetr::ObjectDetectionRfdetr(const DetectionConfig &config)
-    : ObjectDetectionBase(config, BACKEND_NAME) {
-  model_ = std::make_unique<rfdetr::RFDETRModel>(
-      resolveProjectPath(config.modelPath()), config.device(),
-      config.provider(), config.trtCachePath());
-}
+ObjectDetectionRfdetr::ObjectDetectionRfdetr(PrivateTag /*tag*/)
+    : ObjectDetectionBase(BACKEND_NAME) {}
 
 ObjectDetectionRfdetr::~ObjectDetectionRfdetr() = default;
 ObjectDetectionRfdetr::ObjectDetectionRfdetr(
@@ -17,18 +15,64 @@ ObjectDetectionRfdetr::ObjectDetectionRfdetr(
 auto ObjectDetectionRfdetr::operator=(ObjectDetectionRfdetr &&) noexcept
     -> ObjectDetectionRfdetr & = default;
 
-void ObjectDetectionRfdetr::warmup() { model_->warmup(); }
+auto ObjectDetectionRfdetr::create(const DetectionConfig &config)
+    -> std::expected<std::unique_ptr<ObjectDetectionRfdetr>, DetectionError> {
+  auto instance = std::make_unique<ObjectDetectionRfdetr>(PrivateTag{});
+  if (const auto init_res = instance->initializeBase(config); !init_res) {
+    return std::unexpected(init_res.error());
+  }
+  const auto provider = config.provider();
+  if (!provider) {
+    return std::unexpected(provider.error());
+  }
 
-void ObjectDetectionRfdetr::predict(
-    const cv::Mat &image, std::vector<detectiondata::Detection> &detections,
-    Timings &timings, const InferenceParams &params) const {
-  rfdetr::Timings rf_timings;
-  model_->predict(image, detections, rf_timings, params.conf_threshold,
-                  params.max_number_boxes);
-  timings.preprocess = rf_timings.preprocess;
-  timings.ort_run = rf_timings.ort_run;
-  timings.postprocess = rf_timings.postprocess;
-  timings.total = rf_timings.total;
+  auto created = rfdetr::RFDETRModel::create(
+      resolveProjectPath(config.modelPath()), config.device(), *provider,
+      config.trtCachePath());
+  if (!created) {
+    logger::err(LOG_TAG) << "Failed to initialize RF-DETR model: "
+                         << rfdetr::RfdetrUtils::errorToString(created.error());
+    return std::unexpected(DetectionError::ModelInitFailed);
+  }
+  instance->model_ = std::move(*created);
+  return instance;
+}
+
+auto ObjectDetectionRfdetr::warmup() -> std::expected<void, DetectionError> {
+  if (!model_) {
+    return std::unexpected(DetectionError::ModelInitFailed);
+  }
+  if (const auto warm = model_->warmup(); !warm) {
+    logger::err(LOG_TAG) << "RF-DETR warmup failed: "
+                         << rfdetr::RfdetrUtils::errorToString(warm.error());
+    return std::unexpected(DetectionError::WarmupFailed);
+  }
+  return {};
+}
+
+auto ObjectDetectionRfdetr::predict(const cv::Mat &image,
+                                    const InferenceParams &params) const
+    -> std::expected<PredictionResult, DetectionError> {
+  if (!model_) {
+    return std::unexpected(DetectionError::ModelInitFailed);
+  }
+  auto res =
+      model_->predict(image, params.conf_threshold, params.max_number_boxes);
+  if (!res) {
+    logger::err(LOG_TAG) << "RF-DETR inference failed: "
+                         << rfdetr::RfdetrUtils::errorToString(res.error());
+    if (res.error() == rfdetr::RfdetrError::EmptyImage) {
+      return std::unexpected(DetectionError::EmptyImage);
+    }
+    return std::unexpected(DetectionError::InferenceFailed);
+  }
+  PredictionResult out;
+  out.detections = std::move(res->detections);
+  out.timings.preprocess = res->timings.preprocess;
+  out.timings.ort_run = res->timings.ort_run;
+  out.timings.postprocess = res->timings.postprocess;
+  out.timings.total = res->timings.total;
+  return out;
 }
 
 auto ObjectDetectionRfdetr::activeProvider() const -> std::string {

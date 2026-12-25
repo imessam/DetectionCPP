@@ -1,6 +1,6 @@
 # DetectionCPP
 
-Unified **C++20** object detection library wrapping **YOLO-ONNX** (YOLOv8/11/12 NMS and YOLOv10/26 NMS-free) and **RF-DETR-ONNX** (detection & instance segmentation) as git submodules behind `ObjectDetectionBase`, registration-based `DetectorFactory`, YAML configuration (`Config`), and `DET_BACKEND=yolo|rfdetr` environment selection.
+Unified **C++23** object detection library wrapping **YOLO-ONNX** (YOLOv8/11/12 NMS and YOLOv10/26 NMS-free) and **RF-DETR-ONNX** (detection & instance segmentation) as git submodules behind `ObjectDetectionBase`, registration-based `DetectorFactory`, `std::expected<T, DetectionError>` error handling, YAML configuration (`Config`), and `DET_BACKEND=yolo|rfdetr` environment selection.
 
 | YOLO11n (`DET_BACKEND=yolo`) | RF-DETR Nano (`DET_BACKEND=rfdetr`) |
 | :---: | :---: |
@@ -17,7 +17,7 @@ Unified **C++20** object detection library wrapping **YOLO-ONNX** (YOLOv8/11/12 
 ## Quick Navigation
 
 - [Architecture](architecture.md) — class hierarchy, submodule wiring, and backend extensibility
-- [Installation](installation.md) — dependencies and C++20 CMake build options
+- [Installation](installation.md) — dependencies and C++23 CMake build options
 - [Quick Start](quickstart.md) — `DET_BACKEND`, YAML loading, and CLI usage
 - [C++ API](cpp_api.md) — `ObjectDetectionBase`, `ObjectDetectionYolo`, `ObjectDetectionRfdetr`, `DetectorFactory`
 - [Configuration & YAML](configuration.md) — `DetectionConfig` keys and `DET_BACKEND` resolution

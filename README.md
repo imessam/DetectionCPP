@@ -1,10 +1,10 @@
 # DetectionCPP
 
-[![C++20](https://img.shields.io/badge/C%2B%2B-20-blue.svg)](https://en.cppreference.com/w/cpp/20)
+[![C++23](https://img.shields.io/badge/C%2B%2B-23-blue.svg)](https://en.cppreference.com/w/cpp/23)
 [![ONNX Runtime](https://img.shields.io/badge/ONNX%20Runtime-1.17%2B-005CED.svg)](https://onnxruntime.ai/)
 [![License](https://img.shields.io/badge/license-Apache--2.0-green.svg)](LICENSE)
 
-Unified **C++20** object detection library wrapping [`YOLO-ONNX`](https://github.com/imessam/YOLO-ONNX) and [`RF-DETR-ONNX`](https://github.com/imessam/RF-DETR-ONNX) as git submodules behind a common `ObjectDetectionBase` hierarchy (`ObjectDetectionYolo`, `ObjectDetectionRfdetr`), registration-based `DetectorFactory`, YAML configuration ([`Config`](https://github.com/imessam/Config)), and `DET_BACKEND=yolo|rfdetr` environment selection—with **zero re-implemented inference code**.
+Unified **C++23** object detection library wrapping [`YOLO-ONNX`](https://github.com/imessam/YOLO-ONNX) and [`RF-DETR-ONNX`](https://github.com/imessam/RF-DETR-ONNX) as git submodules behind a common `ObjectDetectionBase` hierarchy (`ObjectDetectionYolo`, `ObjectDetectionRfdetr`), registration-based `DetectorFactory`, `std::expected<T, DetectionError>` error handling, YAML configuration ([`Config`](https://github.com/imessam/Config)), and `DET_BACKEND=yolo|rfdetr` environment selection—with **zero re-implemented inference code**.
 
 | YOLO11n (`DET_BACKEND=yolo`) | RF-DETR Nano (`DET_BACKEND=rfdetr`) |
 | :---: | :---: |
@@ -90,22 +90,31 @@ trt_cache_path: models/trt_engines
 #include "detection_cpp/utils.hpp"
 
 auto detector = detection_cpp::DetectorFactory::createFromYaml("configs/config_yolo.yaml");
+if (!detector) {
+  return 1;
+}
 // Or load via DET_BACKEND environment variable:
 // auto detector = detection_cpp::DetectorFactory::createFromEnv("configs");
 
 cv::Mat image = cv::imread("assets/drone_street.jpg");
-std::vector<detectiondata::Detection> detections;
-detection_cpp::Timings timings;
-detector->predict(image, detections, timings);
+auto result = (*detector)->predict(image);
+if (!result) {
+  return 1;
+}
 
-detection_cpp::saveDetections(image, detections, "output/result.jpg", detector->classNames());
+(void)detection_cpp::DetectionUtils::saveDetections(
+    image, result->detections, "output/result.jpg", (*detector)->classNames());
 ```
 
 Registering a custom backend:
 ```cpp
-detection_cpp::DetectorFactory::registerBackend("my_model", [](const auto &cfg) {
-  return std::make_unique<MyDetector>(cfg);
-});
+(void)detection_cpp::DetectorFactory::registerBackend(
+    "my_model",
+    [](const auto &cfg)
+        -> std::expected<std::unique_ptr<detection_cpp::ObjectDetectionBase>,
+                         detection_cpp::DetectionError> {
+      return MyDetector::create(cfg);
+    });
 ```
 
 ---

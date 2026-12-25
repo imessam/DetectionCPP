@@ -9,31 +9,31 @@ namespace detection_cpp {
 
 TEST(DetectionConfigTest, ValidatesRequiredAndRanges) {
   DetectionConfig cfg;
-  EXPECT_THROW(cfg.validate(), std::invalid_argument); // empty model_path
+  EXPECT_FALSE(cfg.validate().has_value());
 
   cfg.params[DetectionConfig::KEY_MODEL_PATH] = "model.onnx";
-  EXPECT_NO_THROW(cfg.validate());
+  EXPECT_TRUE(cfg.validate().has_value());
 
   cfg.params[DetectionConfig::KEY_DEVICE] = "tpu";
-  EXPECT_THROW(cfg.validate(), std::invalid_argument);
+  EXPECT_FALSE(cfg.validate().has_value());
   cfg.params[DetectionConfig::KEY_DEVICE] = "cpu";
 
   cfg.params[DetectionConfig::KEY_PROVIDER] = "rocm";
-  EXPECT_THROW(cfg.validate(), std::invalid_argument);
+  EXPECT_FALSE(cfg.validate().has_value());
   cfg.params[DetectionConfig::KEY_PROVIDER] = "auto";
 
   cfg.params[DetectionConfig::KEY_CONF_THRESHOLD] = "1.5";
-  EXPECT_THROW(cfg.validate(), std::invalid_argument);
+  EXPECT_FALSE(cfg.validate().has_value());
   cfg.params[DetectionConfig::KEY_CONF_THRESHOLD] = "0.3";
 
   cfg.params[DetectionConfig::KEY_IOU_THRESHOLD] = "-0.1";
-  EXPECT_THROW(cfg.validate(), std::invalid_argument);
+  EXPECT_FALSE(cfg.validate().has_value());
   cfg.params[DetectionConfig::KEY_IOU_THRESHOLD] = "0.4";
 
   cfg.params[DetectionConfig::KEY_MAX_BOXES] = "0";
-  EXPECT_THROW(cfg.validate(), std::invalid_argument);
+  EXPECT_FALSE(cfg.validate().has_value());
   cfg.params[DetectionConfig::KEY_MAX_BOXES] = "100";
-  EXPECT_NO_THROW(cfg.validate());
+  EXPECT_TRUE(cfg.validate().has_value());
 }
 
 TEST(DetectionConfigTest, LoadsYamlAndExtraParams) {
@@ -51,17 +51,22 @@ TEST(DetectionConfigTest, LoadsYamlAndExtraParams) {
         << "output_format: end2end\n";
   }
 
-  DetectionConfig cfg;
-  ConfigLoader::loadFromYamlFile(cfg, tmp.string());
-  EXPECT_NO_THROW(cfg.validate());
-  EXPECT_EQ(cfg.getBackendName(), "yolo");
-  EXPECT_EQ(cfg.modelPath(), "dummy.onnx");
-  EXPECT_EQ(cfg.device(), "cpu");
-  EXPECT_EQ(cfg.provider(), Provider::CPU);
-  EXPECT_FLOAT_EQ(cfg.confThreshold(), 0.42F);
-  EXPECT_FLOAT_EQ(cfg.iouThreshold(), 0.55F);
-  EXPECT_EQ(cfg.maxNumberBoxes(), 120);
-  EXPECT_EQ(cfg.extraParam("output_format"), "end2end");
+  const auto loaded =
+      ConfigLoader::loadFromYamlFile<DetectionConfig>(tmp.string());
+  ASSERT_TRUE(loaded.has_value());
+  EXPECT_TRUE(loaded->validate().has_value());
+  EXPECT_EQ(loaded->getBackendName(), "yolo");
+  EXPECT_EQ(loaded->modelPath(), "dummy.onnx");
+  EXPECT_EQ(loaded->device(), "cpu");
+  ASSERT_TRUE(loaded->provider().has_value());
+  EXPECT_EQ(*loaded->provider(), Provider::CPU);
+  ASSERT_TRUE(loaded->confThreshold().has_value());
+  EXPECT_FLOAT_EQ(*loaded->confThreshold(), 0.42F);
+  ASSERT_TRUE(loaded->iouThreshold().has_value());
+  EXPECT_FLOAT_EQ(*loaded->iouThreshold(), 0.55F);
+  ASSERT_TRUE(loaded->maxNumberBoxes().has_value());
+  EXPECT_EQ(*loaded->maxNumberBoxes(), 120);
+  EXPECT_EQ(loaded->extraParam("output_format"), "end2end");
 
   std::filesystem::remove(tmp);
 }
@@ -77,62 +82,67 @@ TEST(DetectionConfigTest, EnvVarOverrideSelectsBackend) {
   }
 
   setenv("DET_BACKEND", "rfdetr", 1); // NOLINT
-  DetectionConfig cfg;
-  cfg.config_dir = dir.string();
-  ConfigLoader::load(cfg);
+  DetectionConfig schema;
+  schema.config_dir = dir.string();
+  const auto loaded = ConfigLoader::load<DetectionConfig>(-1, schema);
   unsetenv("DET_BACKEND"); // NOLINT
 
-  EXPECT_EQ(cfg.getBackendName(), "rfdetr");
-  EXPECT_EQ(cfg.modelPath(), "rfdetr.onnx");
-  EXPECT_FLOAT_EQ(cfg.confThreshold(), 0.6F);
+  ASSERT_TRUE(loaded.has_value());
+  EXPECT_EQ(loaded->getBackendName(), "rfdetr");
+  EXPECT_EQ(loaded->modelPath(), "rfdetr.onnx");
+  ASSERT_TRUE(loaded->confThreshold().has_value());
+  EXPECT_FLOAT_EQ(*loaded->confThreshold(), 0.6F);
 
   std::filesystem::remove_all(dir);
 }
 
 TEST(DetectionConfigTest, YamlMaxDetectionsDefaultAndAlias) {
-  DetectionConfig defaults;
-  EXPECT_EQ(defaults.maxNumberBoxes(), 50);
-  EXPECT_EQ(defaults.maxDetections(), 50);
+  const DetectionConfig defaults;
+  ASSERT_TRUE(defaults.maxNumberBoxes().has_value());
+  EXPECT_EQ(*defaults.maxNumberBoxes(), 50);
+  ASSERT_TRUE(defaults.maxDetections().has_value());
+  EXPECT_EQ(*defaults.maxDetections(), 50);
   EXPECT_EQ(InferenceParams{}.max_number_boxes, 50);
 
   const auto tmp_dir =
       std::filesystem::temp_directory_path() / "detcpp_max_dets_cfgs";
   std::filesystem::create_directories(tmp_dir);
 
-  // 1. Omitting both keys defaults to 50
   const auto omitted = tmp_dir / "config_yolo.yaml";
   {
     std::ofstream ofs(omitted);
     ofs << "backend: yolo\nmodel_path: dummy.onnx\n";
   }
-  DetectionConfig cfg_default;
-  ConfigLoader::loadFromYamlFile(cfg_default, omitted.string());
-  EXPECT_NO_THROW(cfg_default.validate());
-  EXPECT_EQ(cfg_default.maxNumberBoxes(), 50);
-  EXPECT_EQ(cfg_default.inferenceParams().max_number_boxes, 50);
+  const auto cfg_default =
+      ConfigLoader::loadFromYamlFile<DetectionConfig>(omitted.string());
+  ASSERT_TRUE(cfg_default.has_value());
+  EXPECT_TRUE(cfg_default->validate().has_value());
+  EXPECT_EQ(*cfg_default->maxNumberBoxes(), 50);
+  ASSERT_TRUE(cfg_default->inferenceParams().has_value());
+  EXPECT_EQ(cfg_default->inferenceParams()->max_number_boxes, 50);
 
-  // 2. Using max_detections alias sets the limit
   const auto alias_yaml = tmp_dir / "config_alias.yaml";
   {
     std::ofstream ofs(alias_yaml);
     ofs << "backend: rfdetr\nmodel_path: dummy.onnx\nmax_detections: 15\n";
   }
-  DetectionConfig cfg_alias;
-  ConfigLoader::loadFromYamlFile(cfg_alias, alias_yaml.string());
-  EXPECT_NO_THROW(cfg_alias.validate());
-  EXPECT_EQ(cfg_alias.maxNumberBoxes(), 15);
-  EXPECT_EQ(cfg_alias.maxDetections(), 15);
-  EXPECT_EQ(cfg_alias.inferenceParams().max_number_boxes, 15);
+  const auto cfg_alias =
+      ConfigLoader::loadFromYamlFile<DetectionConfig>(alias_yaml.string());
+  ASSERT_TRUE(cfg_alias.has_value());
+  EXPECT_TRUE(cfg_alias->validate().has_value());
+  EXPECT_EQ(*cfg_alias->maxNumberBoxes(), 15);
+  EXPECT_EQ(*cfg_alias->maxDetections(), 15);
+  EXPECT_EQ(cfg_alias->inferenceParams()->max_number_boxes, 15);
 
-  // 3. Invalid max_detections <= 0 fails validation
   const auto bad_yaml = tmp_dir / "config_bad.yaml";
   {
     std::ofstream ofs(bad_yaml);
     ofs << "backend: rfdetr\nmodel_path: dummy.onnx\nmax_detections: 0\n";
   }
-  DetectionConfig cfg_bad;
-  ConfigLoader::loadFromYamlFile(cfg_bad, bad_yaml.string());
-  EXPECT_THROW(cfg_bad.validate(), std::invalid_argument);
+  const auto cfg_bad =
+      ConfigLoader::loadFromYamlFile<DetectionConfig>(bad_yaml.string());
+  ASSERT_TRUE(cfg_bad.has_value());
+  EXPECT_FALSE(cfg_bad->validate().has_value());
 
   std::filesystem::remove_all(tmp_dir);
 }

@@ -1,24 +1,13 @@
 #include "detection_cpp/object_detection_base.hpp"
-#include <logger.h>
 #include "detection_cpp/utils.hpp"
 #include <filesystem>
+#include <logger.h>
 #include <utility>
 
 namespace detection_cpp {
 
-ObjectDetectionBase::ObjectDetectionBase(const DetectionConfig &config,
-                                         std::string backend_name)
-    : backend_name_(std::move(backend_name)) {
-  config.validate();
-  default_params_ = config.inferenceParams();
-
-  const std::string labels_path = resolveProjectPath(config.labelsPath());
-  if (!labels_path.empty()) {
-    class_names_ = loadClassNames(labels_path);
-    logger::info(backend_name_) << "Loaded " << class_names_.size()
-                                << " class names from " << labels_path;
-  }
-}
+ObjectDetectionBase::ObjectDetectionBase(std::string backend_name)
+    : backend_name_(std::move(backend_name)) {}
 
 ObjectDetectionBase::ObjectDetectionBase(std::string backend_name,
                                          InferenceParams default_params,
@@ -27,10 +16,35 @@ ObjectDetectionBase::ObjectDetectionBase(std::string backend_name,
       default_params_(default_params),
       class_names_(std::move(class_names)) {}
 
-void ObjectDetectionBase::predict(
-    const cv::Mat &image, std::vector<detectiondata::Detection> &detections,
-    Timings &timings) const {
-  predict(image, detections, timings, default_params_);
+auto ObjectDetectionBase::initializeBase(const DetectionConfig &config)
+    -> std::expected<void, DetectionError> {
+  if (const auto valid = config.validate(); !valid) {
+    return std::unexpected(valid.error());
+  }
+  const auto params = config.inferenceParams();
+  if (!params) {
+    return std::unexpected(params.error());
+  }
+  default_params_ = *params;
+
+  const std::string labels_path = resolveProjectPath(config.labelsPath());
+  if (!labels_path.empty()) {
+    auto loaded = DetectionUtils::loadClassNames(labels_path);
+    if (loaded) {
+      class_names_ = std::move(*loaded);
+      logger::info(backend_name_) << "Loaded " << class_names_.size()
+                                  << " class names from " << labels_path;
+    } else {
+      logger::warn(backend_name_)
+          << "Continuing without class names from " << labels_path;
+    }
+  }
+  return {};
+}
+
+auto ObjectDetectionBase::predict(const cv::Mat &image) const
+    -> std::expected<PredictionResult, DetectionError> {
+  return predict(image, default_params_);
 }
 
 auto ObjectDetectionBase::backendName() const -> std::string {

@@ -1,11 +1,13 @@
 #pragma once
 
 #include "base_config.h"
-#include "types.hpp"
+#include "detection_cpp/types.hpp"
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
-#include <stdexcept>
+#include <exception>
+#include <expected>
+#include <logger.h>
 #include <string>
 #include <string_view>
 
@@ -50,7 +52,7 @@ struct DetectionConfig : public BaseConfig {
     this->current_backend = static_cast<int>(BACKEND::YOLO);
 
 #ifdef SOURCE_ROOT_DETECTION
-    std::string root_dir = DETCPP_XSTR(SOURCE_ROOT_DETECTION);
+    const std::string root_dir = DETCPP_XSTR(SOURCE_ROOT_DETECTION);
     this->config_dir = root_dir + "/configs";
 #else
     this->config_dir = "configs";
@@ -70,18 +72,31 @@ struct DetectionConfig : public BaseConfig {
     };
   }
 
+  void registerDynamicBackend(std::string_view backend_name) {
+    const std::string name(backend_name);
+    if (!str_to_enum.contains(name)) {
+      int next_id = 0;
+      for (const auto &entry : str_to_enum) {
+        next_id = std::max(next_id, entry.second + 1);
+      }
+      str_to_enum[name] = next_id;
+      enum_to_str[next_id] = name;
+    }
+    (void)setBackend(name);
+  }
+
   [[nodiscard]] auto param(const std::string &key,
                            const std::string &fallback = "") const
       -> std::string {
-    auto it = params.find(key);
-    return (it != params.end()) ? it->second : fallback;
+    auto iter = params.find(key);
+    return (iter != params.end()) ? iter->second : fallback;
   }
 
   [[nodiscard]] auto extraParam(const std::string &key,
                                 const std::string &fallback = "") const
       -> std::string {
-    auto it = extra_params.find(key);
-    return (it != extra_params.end()) ? it->second : fallback;
+    auto iter = extra_params.find(key);
+    return (iter != extra_params.end()) ? iter->second : fallback;
   }
 
   [[nodiscard]] auto modelPath() const -> std::string {
@@ -91,116 +106,161 @@ struct DetectionConfig : public BaseConfig {
     return param(KEY_LABELS_PATH);
   }
   [[nodiscard]] auto device() const -> std::string {
-    std::string d = param(KEY_DEVICE, DEFAULT_DEVICE);
-    std::ranges::transform(d, d.begin(), [](unsigned char c) -> char {
-      return static_cast<char>(std::tolower(c));
+    std::string dev = param(KEY_DEVICE, DEFAULT_DEVICE);
+    std::ranges::transform(dev, dev.begin(), [](unsigned char chr) -> char {
+      return static_cast<char>(std::tolower(chr));
     });
-    return d;
+    return dev;
   }
-  [[nodiscard]] auto provider() const -> Provider {
-    return providerFromString(param(KEY_PROVIDER, DEFAULT_PROVIDER));
+  [[nodiscard]] auto provider() const
+      -> std::expected<Provider, DetectionError> {
+    const auto parsed =
+        OnnxUtils::providerFromString(param(KEY_PROVIDER, DEFAULT_PROVIDER));
+    if (!parsed) {
+      logger::err(LOG_TAG) << OnnxUtils::errorToString(parsed.error());
+      return std::unexpected(DetectionError::InvalidConfig);
+    }
+    return *parsed;
   }
-  [[nodiscard]] auto confThreshold() const -> float {
-    return std::stof(param(KEY_CONF_THRESHOLD,
-                           std::to_string(DEFAULT_CONF_THRESHOLD)));
+  [[nodiscard]] auto confThreshold() const
+      -> std::expected<float, DetectionError> {
+    return parseFloatValue(
+        KEY_CONF_THRESHOLD,
+        param(KEY_CONF_THRESHOLD, std::to_string(DEFAULT_CONF_THRESHOLD)));
   }
-  [[nodiscard]] auto iouThreshold() const -> float {
-    return std::stof(param(KEY_IOU_THRESHOLD,
-                           std::to_string(DEFAULT_IOU_THRESHOLD)));
+  [[nodiscard]] auto iouThreshold() const
+      -> std::expected<float, DetectionError> {
+    return parseFloatValue(
+        KEY_IOU_THRESHOLD,
+        param(KEY_IOU_THRESHOLD, std::to_string(DEFAULT_IOU_THRESHOLD)));
   }
-  [[nodiscard]] auto maxNumberBoxes() const -> int {
+  [[nodiscard]] auto maxNumberBoxes() const
+      -> std::expected<int, DetectionError> {
     const std::string default_str = std::to_string(DEFAULT_MAX_BOXES);
     const std::string boxes_str = param(KEY_MAX_BOXES, default_str);
     if (extra_params.contains(KEY_MAX_DETECTIONS)) {
       const std::string dets_str = extraParam(KEY_MAX_DETECTIONS);
       if (!dets_str.empty() && boxes_str == default_str) {
-        return std::stoi(dets_str);
+        return parseIntValue(KEY_MAX_DETECTIONS, dets_str);
       }
     }
-    return std::stoi(boxes_str);
+    return parseIntValue(KEY_MAX_BOXES, boxes_str);
   }
-  [[nodiscard]] auto maxDetections() const -> int {
+  [[nodiscard]] auto maxDetections() const
+      -> std::expected<int, DetectionError> {
     return maxNumberBoxes();
   }
   [[nodiscard]] auto trtCachePath() const -> std::string {
     return param(KEY_TRT_CACHE_PATH);
   }
 
-  [[nodiscard]] auto inferenceParams() const -> InferenceParams {
-    return {confThreshold(), iouThreshold(), maxNumberBoxes()};
+  [[nodiscard]] auto inferenceParams() const
+      -> std::expected<InferenceParams, DetectionError> {
+    const auto conf = confThreshold();
+    const auto iou = iouThreshold();
+    const auto max_boxes = maxNumberBoxes();
+    if (!conf || !iou || !max_boxes) {
+      return std::unexpected(DetectionError::InvalidConfig);
+    }
+    return InferenceParams{*conf, *iou, *max_boxes};
   }
 
   /**
-   * @brief Validate all required fields and numeric ranges.
-   * @throws std::invalid_argument on invalid or missing configuration values.
+   * @brief Validate all required fields and numeric ranges without throwing.
    */
-  void validate() const {
+  [[nodiscard]] auto validate() const -> std::expected<void, DetectionError> {
     if (modelPath().empty()) {
-      throw std::invalid_argument(
-          "DetectionConfig: required field 'model_path' is empty");
+      logger::err(LOG_TAG) << "Required field 'model_path' is empty";
+      return std::unexpected(DetectionError::InvalidConfig);
     }
 
     const std::string dev = device();
     if (dev != "gpu" && dev != "cpu") {
-      throw std::invalid_argument("DetectionConfig: unsupported device '" + dev +
-                                  "'. Expected 'gpu' or 'cpu'.");
+      logger::err(LOG_TAG) << "Unsupported device '" << dev
+                           << "'. Expected 'gpu' or 'cpu'.";
+      return std::unexpected(DetectionError::InvalidConfig);
     }
 
-    // Throws std::invalid_argument if provider string is unrecognized
-    (void)provider();
-
-    float conf = 0.0F;
-    float iou = 0.0F;
-    int max_boxes = 0;
-    try {
-      conf = confThreshold();
-    } catch (const std::exception &) {
-      throw std::invalid_argument(
-          "DetectionConfig: invalid numeric 'conf_threshold'");
-    }
-    try {
-      iou = iouThreshold();
-    } catch (const std::exception &) {
-      throw std::invalid_argument(
-          "DetectionConfig: invalid numeric 'iou_threshold'");
-    }
-    try {
-      max_boxes = std::stoi(param(KEY_MAX_BOXES, std::to_string(DEFAULT_MAX_BOXES)));
-    } catch (const std::exception &) {
-      throw std::invalid_argument(
-          "DetectionConfig: invalid integer 'max_number_boxes'");
+    if (!provider()) {
+      return std::unexpected(DetectionError::InvalidConfig);
     }
 
-    if (conf < 0.0F || conf > 1.0F) {
-      throw std::invalid_argument(
-          "DetectionConfig: 'conf_threshold' must be in [0.0, 1.0]");
+    const auto conf = confThreshold();
+    const auto iou = iouThreshold();
+    const auto max_boxes =
+        parseIntValue(KEY_MAX_BOXES,
+                      param(KEY_MAX_BOXES, std::to_string(DEFAULT_MAX_BOXES)));
+    if (!conf || !iou || !max_boxes) {
+      return std::unexpected(DetectionError::InvalidConfig);
     }
-    if (iou < 0.0F || iou > 1.0F) {
-      throw std::invalid_argument(
-          "DetectionConfig: 'iou_threshold' must be in [0.0, 1.0]");
+
+    if (*conf < 0.0F || *conf > 1.0F) {
+      logger::err(LOG_TAG) << "'conf_threshold' must be in [0.0, 1.0]";
+      return std::unexpected(DetectionError::InvalidConfig);
     }
-    if (max_boxes <= 0) {
-      throw std::invalid_argument(
-          "DetectionConfig: 'max_number_boxes' must be > 0");
+    if (*iou < 0.0F || *iou > 1.0F) {
+      logger::err(LOG_TAG) << "'iou_threshold' must be in [0.0, 1.0]";
+      return std::unexpected(DetectionError::InvalidConfig);
+    }
+    if (*max_boxes <= 0) {
+      logger::err(LOG_TAG) << "'max_number_boxes' must be > 0";
+      return std::unexpected(DetectionError::InvalidConfig);
     }
 
     if (extra_params.contains(KEY_MAX_DETECTIONS)) {
       const std::string dets_str = extraParam(KEY_MAX_DETECTIONS);
       if (!dets_str.empty()) {
-        int max_dets = 0;
-        try {
-          max_dets = std::stoi(dets_str);
-        } catch (const std::exception &) {
-          throw std::invalid_argument(
-              "DetectionConfig: invalid integer 'max_detections'");
+        const auto max_dets = parseIntValue(KEY_MAX_DETECTIONS, dets_str);
+        if (!max_dets) {
+          return std::unexpected(DetectionError::InvalidConfig);
         }
-        if (max_dets <= 0) {
-          throw std::invalid_argument(
-              "DetectionConfig: 'max_detections' must be > 0");
+        if (*max_dets <= 0) {
+          logger::err(LOG_TAG) << "'max_detections' must be > 0";
+          return std::unexpected(DetectionError::InvalidConfig);
         }
       }
     }
+    return {};
   }
+
+  [[nodiscard]] static auto parseIntValue(std::string_view key,
+                                          std::string_view raw)
+      -> std::expected<int, DetectionError> {
+    try {
+      size_t consumed = 0U;
+      const std::string str(raw);
+      const int value = std::stoi(str, &consumed);
+      if (consumed != str.size()) {
+        logger::err(LOG_TAG) << "Invalid integer '" << key << "': " << raw;
+        return std::unexpected(DetectionError::InvalidConfig);
+      }
+      return value;
+    } catch (const std::exception &) {
+      logger::err(LOG_TAG) << "Invalid integer '" << key << "': " << raw;
+      return std::unexpected(DetectionError::InvalidConfig);
+    }
+  }
+
+  [[nodiscard]] static auto parseFloatValue(std::string_view key,
+                                            std::string_view raw)
+      -> std::expected<float, DetectionError> {
+    try {
+      size_t consumed = 0U;
+      const std::string str(raw);
+      const float value = std::stof(str, &consumed);
+      if (consumed != str.size()) {
+        logger::err(LOG_TAG) << "Invalid numeric '" << key << "': " << raw;
+        return std::unexpected(DetectionError::InvalidConfig);
+      }
+      return value;
+    } catch (const std::exception &) {
+      logger::err(LOG_TAG) << "Invalid numeric '" << key << "': " << raw;
+      return std::unexpected(DetectionError::InvalidConfig);
+    }
+  }
+
+private:
+  static constexpr const char *LOG_TAG = "DetectionConfig";
 };
 
 } // namespace detection_cpp

@@ -1,15 +1,32 @@
 #pragma once
 
+#include "detection.h"
 #include "onnx_runtime/onnx_types.hpp"
 #include <cstdint>
-#include <string>
-#include <string_view>
+#include <vector>
 
 namespace detection_cpp {
 
+using onnx_rt::OnnxError;
+using onnx_rt::OnnxUtils;
 using onnx_rt::Provider;
-using onnx_rt::providerFromString;
-using onnx_rt::providerToString;
+
+/**
+ * @brief Error codes returned by DetectionCPP operations.
+ */
+enum class DetectionError : std::uint8_t {
+  ConfigError,
+  InvalidConfig,
+  UnknownBackend,
+  InvalidBackend,
+  InvalidOutputFormat,
+  ModelInitFailed,
+  WarmupFailed,
+  EmptyImage,
+  InferenceFailed,
+  FileNotFound,
+  SaveFailed
+};
 
 /**
  * @brief Per-stage latency measurements in milliseconds.
@@ -28,6 +45,14 @@ struct InferenceParams {
   float conf_threshold{0.25F};
   float iou_threshold{0.45F};
   int max_number_boxes{50};
+};
+
+/**
+ * @brief Value returned by ObjectDetectionBase::predict().
+ */
+struct PredictionResult {
+  std::vector<detectiondata::Detection> detections;
+  Timings timings;
 };
 
 } // namespace detection_cpp

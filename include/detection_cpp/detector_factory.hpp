@@ -2,9 +2,13 @@
 
 #include "detection_cpp/detection_config.hpp"
 #include "detection_cpp/object_detection_base.hpp"
+#include <expected>
 #include <functional>
+#include <map>
 #include <memory>
+#include <mutex>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace detection_cpp {
@@ -18,21 +22,41 @@ namespace detection_cpp {
  */
 class DetectorFactory {
 public:
-  using CreatorFn = std::function<std::unique_ptr<ObjectDetectionBase>(
+  using CreatorFn = std::function<std::expected<
+      std::unique_ptr<ObjectDetectionBase>, DetectionError>(
       const DetectionConfig &)>;
 
-  static void registerBackend(const std::string &name, CreatorFn creator);
+  [[nodiscard]] static auto registerBackend(std::string_view name,
+                                            CreatorFn creator)
+      -> std::expected<void, DetectionError>;
 
   [[nodiscard]] static auto registeredBackends() -> std::vector<std::string>;
 
   [[nodiscard]] static auto create(const DetectionConfig &config)
-      -> std::unique_ptr<ObjectDetectionBase>;
+      -> std::expected<std::unique_ptr<ObjectDetectionBase>, DetectionError>;
 
-  [[nodiscard]] static auto createFromYaml(const std::string &yaml_path)
-      -> std::unique_ptr<ObjectDetectionBase>;
+  [[nodiscard]] static auto createFromYaml(std::string_view yaml_path)
+      -> std::expected<std::unique_ptr<ObjectDetectionBase>, DetectionError>;
 
-  [[nodiscard]] static auto createFromEnv(const std::string &config_dir = "")
-      -> std::unique_ptr<ObjectDetectionBase>;
+  [[nodiscard]] static auto createFromEnv(std::string_view config_dir = "")
+      -> std::expected<std::unique_ptr<ObjectDetectionBase>, DetectionError>;
+
+private:
+  struct RegistryState {
+    std::mutex mtx;
+    std::map<std::string, CreatorFn> creators;
+    bool builtins_registered{false};
+
+    void ensureBuiltinsRegisteredLocked();
+  };
+
+  [[nodiscard]] static auto registry() -> RegistryState &;
+  [[nodiscard]] static auto toLowerAscii(std::string_view input) -> std::string;
+
+  static constexpr const char *LOG_TAG = "DetectorFactory";
+  static constexpr const char *BACKEND_YOLO = "yolo";
+  static constexpr const char *BACKEND_RFDETR = "rfdetr";
+  static constexpr int NO_EXPLICIT_BACKEND = -1;
 };
 
 } // namespace detection_cpp

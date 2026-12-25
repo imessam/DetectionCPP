@@ -10,135 +10,166 @@
 #include <string>
 #include <vector>
 
-namespace {
-
-void setEnvVar(const char *name, const std::string &value) {
+class DetectionDemoApp {
+public:
+  static void setEnvVar(const char *name, const std::string &value) {
 #ifdef _WIN32
-  _putenv_s(name, value.c_str());
+    _putenv_s(name, value.c_str());
 #else
-  setenv(name, value.c_str(), 1);
+    setenv(name, value.c_str(), 1);
 #endif
-}
-
-void runSingleDemo(const std::string &backend, const std::string &config_dir,
-                   const std::string &image_path, const std::string &device,
-                   const std::string &output_path) {
-  if (!backend.empty()) {
-    setEnvVar("DET_BACKEND", backend);
   }
 
-  detection_cpp::DetectionConfig cfg;
-  if (!config_dir.empty()) {
-    cfg.config_dir = config_dir;
+  [[nodiscard]] static auto runSingleDemo(const std::string &backend,
+                                          const std::string &config_dir,
+                                          const std::string &image_path,
+                                          const std::string &device,
+                                          const std::string &output_path)
+      -> bool {
+    if (!backend.empty()) {
+      setEnvVar("DET_BACKEND", backend);
+    }
+
+    detection_cpp::DetectionConfig schema;
+    if (!config_dir.empty()) {
+      schema.config_dir = config_dir;
+    }
+    auto loaded = ConfigLoader::load<detection_cpp::DetectionConfig>(-1, schema);
+    if (!loaded) {
+      std::cerr << "Error: " << ConfigLoader::errorToString(loaded.error())
+                << '\n';
+      return false;
+    }
+    if (!device.empty()) {
+      loaded->params[detection_cpp::DetectionConfig::KEY_DEVICE] = device;
+    }
+
+    auto detector_res = detection_cpp::DetectorFactory::create(*loaded);
+    if (!detector_res) {
+      std::cerr << "Error: "
+                << detection_cpp::DetectionUtils::errorToString(
+                       detector_res.error())
+                << '\n';
+      return false;
+    }
+    auto &detector = *detector_res;
+
+    const cv::Mat image = cv::imread(image_path);
+    if (image.empty()) {
+      std::cerr << "Error: Could not load image: " << image_path << '\n';
+      return false;
+    }
+
+    const auto pred_res = detector->predict(image);
+    if (!pred_res) {
+      std::cerr << "Error: "
+                << detection_cpp::DetectionUtils::errorToString(
+                       pred_res.error())
+                << '\n';
+      return false;
+    }
+    const auto &detections = pred_res->detections;
+    const auto &timings = pred_res->timings;
+
+    const float proc_ms =
+        timings.preprocess + timings.ort_run + timings.postprocess;
+    const auto &names = detector->classNames();
+    const std::string active_backend = detector->backendName();
+
+    std::cout << std::fixed << std::setprecision(2);
+    std::cout << "=== DetectionCPP Demo (" << active_backend << ") ===\n"
+              << "Backend:     " << active_backend << '\n'
+              << "Model:       " << loaded->modelPath() << '\n'
+              << "Provider:    " << detector->activeProvider() << '\n'
+              << "Image:       " << image_path << " (" << image.cols << "x"
+              << image.rows << ")\n"
+              << "Timings:     pre=" << timings.preprocess
+              << " ms, ort=" << timings.ort_run
+              << " ms, post=" << timings.postprocess << " ms, total=" << proc_ms
+              << " ms (" << (proc_ms > 0.0F ? 1000.0F / proc_ms : 0.0F)
+              << " FPS)\n"
+              << "Detections:  " << detections.size() << '\n';
+
+    const size_t show = std::min<size_t>(detections.size(), 10);
+    for (size_t idx = 0; idx < show; ++idx) {
+      const auto &det = detections[idx];
+      const std::string label =
+          (det.class_id >= 0 && static_cast<size_t>(det.class_id) < names.size())
+              ? names[static_cast<size_t>(det.class_id)]
+              : ("class_" + std::to_string(det.class_id));
+      std::cout << "  [" << idx << "] " << label << " (" << det.class_id
+                << ") conf=" << det.conf << " box=[" << det.box.x_left << ", "
+                << det.box.y_top << ", " << det.box.width << ", "
+                << det.box.height << "]" << (det.mask.empty() ? "" : " (mask)")
+                << '\n';
+    }
+
+    const std::string out_file =
+        output_path.empty() ? ("output/demo_" + active_backend + ".jpg")
+                            : output_path;
+    if (const auto save_res = detection_cpp::DetectionUtils::saveDetections(
+            image, detections, out_file, names);
+        !save_res) {
+      std::cerr << "Error: "
+                << detection_cpp::DetectionUtils::errorToString(
+                       save_res.error())
+                << '\n';
+      return false;
+    }
+    std::cout << "Saved annotated output to: " << out_file << "\n\n";
+    return true;
   }
-  ConfigLoader::load(cfg);
-  if (!device.empty()) {
-    cfg.params[detection_cpp::DetectionConfig::KEY_DEVICE] = device;
+
+  static void printUsage(const char *argv0) {
+    std::cout
+        << "Usage: " << argv0 << " [OPTIONS]\n"
+        << "  --both               Run both DET_BACKEND=yolo and DET_BACKEND=rfdetr\n"
+        << "  --image <path>       Input image (default: assets/drone_street.jpg)\n"
+        << "  --device <cpu|gpu>   Override device from YAML config\n"
+        << "  --config-dir <dir>   Override YAML configs directory\n"
+        << "  --output <path>      Output path (single-backend mode only)\n"
+        << "  --help               Show this help\n";
   }
+};
 
-  auto detector = detection_cpp::DetectorFactory::create(cfg);
-
-  cv::Mat image = cv::imread(image_path);
-  if (image.empty()) {
-    throw std::runtime_error("Could not load image: " + image_path);
-  }
-
-  std::vector<detectiondata::Detection> detections;
-  detection_cpp::Timings timings;
-  detector->predict(image, detections, timings);
-
-  const float proc_ms =
-      timings.preprocess + timings.ort_run + timings.postprocess;
-  const auto &names = detector->classNames();
-  const std::string active_backend = detector->backendName();
-
-  std::cout << std::fixed << std::setprecision(2);
-  std::cout << "=== DetectionCPP Demo (" << active_backend << ") ===\n"
-            << "Backend:     " << active_backend << '\n'
-            << "Model:       " << cfg.modelPath() << '\n'
-            << "Provider:    " << detector->activeProvider() << '\n'
-            << "Image:       " << image_path << " (" << image.cols << "x"
-            << image.rows << ")\n"
-            << "Timings:     pre=" << timings.preprocess
-            << " ms, ort=" << timings.ort_run
-            << " ms, post=" << timings.postprocess << " ms, total=" << proc_ms
-            << " ms (" << (proc_ms > 0.0F ? 1000.0F / proc_ms : 0.0F)
-            << " FPS)\n"
-            << "Detections:  " << detections.size() << '\n';
-
-  const size_t show = std::min<size_t>(detections.size(), 10);
-  for (size_t i = 0; i < show; ++i) {
-    const auto &d = detections[i];
-    const std::string label =
-        (d.class_id >= 0 && static_cast<size_t>(d.class_id) < names.size())
-            ? names[static_cast<size_t>(d.class_id)]
-            : ("class_" + std::to_string(d.class_id));
-    std::cout << "  [" << i << "] " << label << " (" << d.class_id
-              << ") conf=" << d.conf << " box=[" << d.box.x_left << ", "
-              << d.box.y_top << ", " << d.box.width << ", " << d.box.height
-              << "]" << (d.mask.empty() ? "" : " (mask)") << '\n';
-  }
-
-  const std::string out_file =
-      output_path.empty() ? ("output/demo_" + active_backend + ".jpg")
-                          : output_path;
-  detection_cpp::saveDetections(image, detections, out_file, names);
-  std::cout << "Saved annotated output to: " << out_file << "\n\n";
-}
-
-void printUsage(const char *argv0) {
-  std::cout << "Usage: " << argv0 << " [OPTIONS]\n"
-            << "  --both               Run both DET_BACKEND=yolo and DET_BACKEND=rfdetr\n"
-            << "  --image <path>       Input image (default: assets/drone_street.jpg)\n"
-            << "  --device <cpu|gpu>   Override device from YAML config\n"
-            << "  --config-dir <dir>   Override YAML configs directory\n"
-            << "  --output <path>      Output path (single-backend mode only)\n"
-            << "  --help               Show this help\n";
-}
-
-} // namespace
-
-int main(int argc, char **argv) {
+auto main(int argc, char **argv) -> int {
   bool run_both = false;
   std::string image_path = "assets/drone_street.jpg";
   std::string device;
   std::string config_dir;
   std::string output_path;
 
-  for (int i = 1; i < argc; ++i) {
-    const std::string arg = argv[i];
+  for (int idx = 1; idx < argc; ++idx) {
+    const std::string arg = argv[idx];
     if (arg == "--both") {
       run_both = true;
-    } else if (arg == "--image" && i + 1 < argc) {
-      image_path = argv[++i];
-    } else if (arg == "--device" && i + 1 < argc) {
-      device = argv[++i];
-    } else if (arg == "--config-dir" && i + 1 < argc) {
-      config_dir = argv[++i];
-    } else if (arg == "--output" && i + 1 < argc) {
-      output_path = argv[++i];
+    } else if (arg == "--image" && idx + 1 < argc) {
+      image_path = argv[++idx];
+    } else if (arg == "--device" && idx + 1 < argc) {
+      device = argv[++idx];
+    } else if (arg == "--config-dir" && idx + 1 < argc) {
+      config_dir = argv[++idx];
+    } else if (arg == "--output" && idx + 1 < argc) {
+      output_path = argv[++idx];
     } else if (arg == "--help" || arg == "-h") {
-      printUsage(argv[0]);
+      DetectionDemoApp::printUsage(argv[0]);
       return 0;
     } else {
       std::cerr << "Unknown or incomplete argument: " << arg << '\n';
-      printUsage(argv[0]);
+      DetectionDemoApp::printUsage(argv[0]);
       return 1;
     }
   }
 
-  try {
-    if (run_both) {
-      runSingleDemo("yolo", config_dir, image_path, device,
-                    "output/demo_yolo.jpg");
-      runSingleDemo("rfdetr", config_dir, image_path, device,
-                    "output/demo_rfdetr.jpg");
-    } else {
-      runSingleDemo("", config_dir, image_path, device, output_path);
-    }
-    return 0;
-  } catch (const std::exception &e) {
-    std::cerr << "Error: " << e.what() << '\n';
-    return 1;
+  if (run_both) {
+    const bool ok_yolo = DetectionDemoApp::runSingleDemo(
+        "yolo", config_dir, image_path, device, "output/demo_yolo.jpg");
+    const bool ok_rf = DetectionDemoApp::runSingleDemo(
+        "rfdetr", config_dir, image_path, device, "output/demo_rfdetr.jpg");
+    return (ok_yolo && ok_rf) ? 0 : 1;
   }
+  return DetectionDemoApp::runSingleDemo("", config_dir, image_path, device,
+                                         output_path)
+             ? 0
+             : 1;
 }
