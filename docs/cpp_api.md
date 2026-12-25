@@ -1,6 +1,6 @@
 # C++ API Reference
 
-All public classes and helpers live in the `detection_cpp` namespace, returning shared `detectiondata::Detection` objects from `ComputerVision-core`.
+All public classes and helpers live in the `detection_cpp` namespace, returning shared `detectiondata::Detection` objects from `DetectionData`.
 
 ---
 
@@ -82,7 +82,7 @@ Thin `final` subclass of `ObjectDetectionBase` owning a `std::unique_ptr<rfdetr:
 ## Supporting Types (`types.hpp`)
 
 ```cpp
-using cv_core::Provider;
+using onnx_rt::Provider;
 
 struct Timings {
   float preprocess{0.0F};

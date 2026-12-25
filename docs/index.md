@@ -1,6 +1,6 @@
 # DetectionCPP
 
-Unified **C++20** object detection library wrapping **YOLO-ONNX** (YOLOv8/11/12 NMS and YOLOv10/26 NMS-free) and **RF-DETR-ONNX** (detection & instance segmentation) as git submodules behind `ObjectDetectionBase`, registration-based `DetectorFactory`, YAML configuration (`ComputerVision-core`), and `DET_BACKEND=yolo|rfdetr` environment selection.
+Unified **C++20** object detection library wrapping **YOLO-ONNX** (YOLOv8/11/12 NMS and YOLOv10/26 NMS-free) and **RF-DETR-ONNX** (detection & instance segmentation) as git submodules behind `ObjectDetectionBase`, registration-based `DetectorFactory`, YAML configuration (`Config`), and `DET_BACKEND=yolo|rfdetr` environment selection.
 
 | YOLO11n (`DET_BACKEND=yolo`) | RF-DETR Nano (`DET_BACKEND=rfdetr`) |
 | :---: | :---: |
@@ -9,10 +9,10 @@ Unified **C++20** object detection library wrapping **YOLO-ONNX** (YOLOv8/11/12 
 ## Key Features
 
 - **Zero duplicated inference code**: delegates directly to `libs/YOLO-ONNX` (`yolo::YOLOModel`) and `libs/RF-DETR-ONNX` (`rfdetr::RFDETRModel`) through thin `ObjectDetectionYolo` and `ObjectDetectionRfdetr` adapters.
-- **Single runtime, multiple backends**: swap between `yolo` and `rfdetr` via YAML or `DET_BACKEND=yolo|rfdetr` with zero code changes; `ComputerVision-core` is built **once**.
+- **Single runtime, multiple backends**: swap between `yolo` and `rfdetr` via YAML or `DET_BACKEND=yolo|rfdetr` with zero code changes; shared submodules (`OnnxRuntime`, `DetectionData`, `Config`, `Logger`) are built **once**.
 - **Factory pattern with custom registration**: add proprietary detectors deriving from `ObjectDetectionBase` via `DetectorFactory::registerBackend(...)`.
 - **Shared hardened `OnnxRuntimeSession`**: process-wide `Ort::Env`, `Provider` filter (`AUTO`, `TensorRT`, `CUDA`, `CPU`), TensorRT FP16 engine cache (`trt_cache_path`), dynamic-shape safe warmup, and IEEE-754 FP16 conversion.
-- **Unified output types**: shared OpenCV-free `cv_core::detection_data` (`Detection` + optional `Mask` + `detection_cv.hpp` bridge).
+- **Unified output types**: shared OpenCV-free `detection_data::detection_data` (`Detection` + optional `Mask` + `detection_cv.hpp` bridge).
 
 ## Quick Navigation
 

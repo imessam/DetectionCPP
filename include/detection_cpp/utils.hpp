@@ -1,6 +1,6 @@
 #pragma once
 
-#include "cv_core/onnx_types.hpp"
+#include "onnx_runtime/onnx_types.hpp"
 #include "detection.h"
 #include <opencv2/opencv.hpp>
 #include <string>
@@ -8,8 +8,8 @@
 
 namespace detection_cpp {
 
-using cv_core::shape_to_string;
-using cv_core::tensor_type_to_string;
+using onnx_rt::shape_to_string;
+using onnx_rt::tensor_type_to_string;
 
 [[nodiscard]] auto loadClassNames(const std::string &path)
     -> std::vector<std::string>;

@@ -11,7 +11,7 @@
 
 ## Clone & Build
 
-Clone recursively so `libs/ComputerVision-core`, `libs/YOLO-ONNX`, and `libs/RF-DETR-ONNX` are initialized:
+Clone recursively so `libs/Config`, `libs/YOLO-ONNX`, and `libs/RF-DETR-ONNX` (along with their `OnnxRuntime`, `DetectionData`, and `Logger` submodules) are initialized:
 
 ```bash
 git clone --recursive https://github.com/imessam/DetectionCPP.git

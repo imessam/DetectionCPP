@@ -1,9 +1,9 @@
 #pragma once
 
-#include "cv_core/onnx_runtime.hpp"
+#include "onnx_runtime/onnx_runtime.hpp"
 
 namespace detection_cpp {
 
-using cv_core::OnnxRuntimeSession;
+using onnx_rt::OnnxRuntimeSession;
 
 } // namespace detection_cpp

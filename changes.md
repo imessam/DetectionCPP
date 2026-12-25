@@ -2,11 +2,11 @@
 
 ## Unreleased (`feat/unified-detector-factory`)
 
-> Unifies `YOLO-ONNX` and `RF-DETR-ONNX` as git submodules behind `ObjectDetectionBase` (`ObjectDetectionYolo`, `ObjectDetectionRfdetr`), `DetectorFactory`, YAML configuration (`ComputerVision-core`), and `DET_BACKEND=yolo|rfdetr` selection—with zero re-implemented detector code.
+> Unifies `YOLO-ONNX` and `RF-DETR-ONNX` as git submodules behind `ObjectDetectionBase` (`ObjectDetectionYolo`, `ObjectDetectionRfdetr`), `DetectorFactory`, YAML configuration (`Config`), and `DET_BACKEND=yolo|rfdetr` selection—with zero re-implemented detector code.
 
 ### Architecture & Unified Backends
 
-- **refactor:** added `libs/YOLO-ONNX` (`feat/rfdetr-arch-refactor`) and `libs/RF-DETR-ONNX` (`feat/unified-dev-and-new-models`) as git submodules, linked privately into `detection_cpp` to avoid header collisions while sharing a single `ComputerVision-core` build (`cv_core::detection_data`, `cv_core::config`, `cv_core::logger`, `cv_core::onnx_runtime`)
+- **refactor:** added `libs/Config`, `libs/YOLO-ONNX` (`feat/rfdetr-arch-refactor`), and `libs/RF-DETR-ONNX` (`feat/unified-dev-and-new-models`) as git submodules, linked privately into `detection_cpp` to avoid header collisions while sharing single builds of `detection_data::detection_data`, `config_utils::config_utils`, `Logger::logger`, and `onnx_runtime::onnx_runtime`
 - **refactor:** replaced `IDetector` / `BaseOnnxDetector` / duplicated `DetectorYolo` & `DetectorRfdetr` implementations with `ObjectDetectionBase` (`object_detection_base.{hpp,cpp}`) and thin adapters `ObjectDetectionYolo` (`object_detection_yolo.{hpp,cpp}`) and `ObjectDetectionRfdetr` (`object_detection_rfdetr.{hpp,cpp}`) delegating directly to `yolo::YOLOModel` and `rfdetr::RFDETRModel`
 - **refactor:** removed duplicated `PreprocessContext`, `letterBox`, `scaleBoxFromLetterbox`, `nmsBoxes`, `boxCxcywhToXyxyn`, and `boxCxcywhToXywh` from `DetectionCPP` (now provided solely by the submodules)
 - **feat:** add registration-based `DetectorFactory` (`create`, `createFromYaml`, `createFromEnv`, `registerBackend`, `registeredBackends`) with static-init-safe built-in registration for `"yolo"` and `"rfdetr"`

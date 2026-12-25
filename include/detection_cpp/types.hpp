@@ -1,15 +1,15 @@
 #pragma once
 
-#include "cv_core/onnx_types.hpp"
+#include "onnx_runtime/onnx_types.hpp"
 #include <cstdint>
 #include <string>
 #include <string_view>
 
 namespace detection_cpp {
 
-using cv_core::Provider;
-using cv_core::providerFromString;
-using cv_core::providerToString;
+using onnx_rt::Provider;
+using onnx_rt::providerFromString;
+using onnx_rt::providerToString;
 
 /**
  * @brief Per-stage latency measurements in milliseconds.

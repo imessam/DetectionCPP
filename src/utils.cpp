@@ -1,5 +1,5 @@
 #include "detection_cpp/utils.hpp"
-#include "cv_core/logger.hpp"
+#include <logger.h>
 #include "detection_cv.hpp"
 #include <algorithm>
 #include <cstdint>

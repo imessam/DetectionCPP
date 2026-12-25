@@ -1,5 +1,5 @@
 #include "detection_cpp/object_detection_base.hpp"
-#include "cv_core/logger.hpp"
+#include <logger.h>
 #include "detection_cpp/utils.hpp"
 #include <filesystem>
 #include <utility>

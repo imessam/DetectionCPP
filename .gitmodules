@@ -1,7 +1,3 @@
-[submodule "libs/ComputerVision-core"]
-	path = libs/ComputerVision-core
-	url = https://github.com/imessam/ComputerVision-core.git
-	branch = feat/initial-computervision-core
 [submodule "libs/YOLO-ONNX"]
 	path = libs/YOLO-ONNX
 	url = https://github.com/imessam/YOLO-ONNX.git
@@ -10,3 +6,7 @@
 	path = libs/RF-DETR-ONNX
 	url = https://github.com/imessam/RF-DETR-ONNX.git
 	branch = feat/unified-dev-and-new-models
+[submodule "libs/Config"]
+	path = libs/Config
+	url = https://github.com/imessam/Config.git
+	branch = feat/initial-config
